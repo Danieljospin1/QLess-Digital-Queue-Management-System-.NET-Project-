@@ -29,3 +29,311 @@ body {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
 }
+
+
+/* ================================
+   QLESS LANDING PAGE
+================================ */
+
+.qless-home {
+    color: #172b2a;
+    overflow: hidden;
+}
+
+.min-vh-75 {
+    min-height: 75vh;
+}
+
+.hero-section {
+    background: linear-gradient(135deg, #f0fdfa, #ffffff 70%);
+}
+
+.hero-badge {
+    display: inline-block;
+    background: #ccfbf1;
+    color: #0f766e;
+    padding: 9px 16px;
+    border-radius: 30px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .5px;
+}
+
+.hero-title {
+    font-size: clamp(2.5rem, 5vw, 4.4rem);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -2px;
+}
+
+    .hero-title span {
+        color: #0f766e;
+    }
+
+.hero-description {
+    max-width: 520px;
+    color: #64748b;
+    font-size: 17px;
+    line-height: 1.8;
+}
+
+.btn-qless-primary {
+    background: #0f766e;
+    color: white;
+    border: 1px solid #0f766e;
+    padding: 13px 25px;
+    border-radius: 8px;
+    font-weight: 600;
+    transition: .2s;
+}
+
+    .btn-qless-primary:hover {
+        background: #115e59;
+        color: white;
+        transform: translateY(-2px);
+    }
+
+.btn-qless-outline {
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    padding: 13px 25px;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+    .btn-qless-outline:hover {
+        background: #f1f5f9;
+    }
+
+.hero-note {
+    color: #64748b;
+    font-size: 13px;
+}
+
+    .hero-note i {
+        color: #0f766e;
+        margin-right: 5px;
+    }
+
+
+/* Ticket Preview */
+
+.ticket-preview {
+    max-width: 430px;
+    margin: auto;
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    padding: 30px;
+    box-shadow: 0 25px 70px rgba(15, 118, 110, .12);
+}
+
+.ticket-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.small-label {
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.status-badge {
+    background: #dcfce7;
+    color: #15803d;
+    padding: 7px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.status-dot {
+    display: inline-block;
+    height: 7px;
+    width: 7px;
+    background: #16a34a;
+    border-radius: 50%;
+    margin-right: 5px;
+}
+
+.ticket-number-section {
+    text-align: center;
+    padding: 35px 0;
+}
+
+.ticket-number {
+    color: #0f766e;
+    font-size: 4.5rem;
+    font-weight: 800;
+    letter-spacing: 3px;
+    margin: 10px 0;
+}
+
+.ticket-divider {
+    border-top: 2px dashed #e2e8f0;
+    margin-bottom: 25px;
+}
+
+.ticket-stat {
+    color: #0f766e;
+    font-size: 2rem;
+    font-weight: 700;
+}
+
+.ticket-footer {
+    background: #f8fafc;
+    padding: 13px;
+    border-radius: 8px;
+    color: #64748b;
+    font-size: 12px;
+}
+
+
+/* Benefits */
+
+.benefits-section {
+    background: #ffffff;
+}
+
+.section-label {
+    color: #0f766e;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+}
+
+.section-heading h2 {
+    font-size: 2.2rem;
+    font-weight: 800;
+    margin-top: 12px;
+}
+
+.section-heading p {
+    color: #64748b;
+    margin-top: 12px;
+}
+
+.feature-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 30px;
+    transition: .2s;
+}
+
+    .feature-card:hover {
+        border-color: #0f766e;
+        transform: translateY(-5px);
+        box-shadow: 0 15px 35px rgba(15, 118, 110, .08);
+    }
+
+.feature-icon {
+    width: 52px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ccfbf1;
+    color: #0f766e;
+    border-radius: 12px;
+    font-size: 23px;
+    margin-bottom: 22px;
+}
+
+.feature-card h5 {
+    font-weight: 700;
+}
+
+.feature-card p {
+    color: #64748b;
+    line-height: 1.7;
+    margin-bottom: 0;
+}
+
+
+/* How it works */
+
+.how-section {
+    background: #f8fafc;
+}
+
+.step-card {
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    height: 100%;
+    border: 1px solid #e2e8f0;
+}
+
+.step-number {
+    display: inline-block;
+    color: #0f766e;
+    font-size: 2rem;
+    font-weight: 800;
+    margin-bottom: 20px;
+}
+
+.step-card h5 {
+    font-weight: 700;
+}
+
+.step-card p {
+    color: #64748b;
+    line-height: 1.7;
+    margin-bottom: 0;
+}
+
+
+/* Organizations */
+
+.organization-banner {
+    background: linear-gradient(120deg, #115e59, #0f766e);
+    padding: 55px;
+    border-radius: 18px;
+}
+
+    .organization-banner h2 {
+        font-size: 2.2rem;
+        font-weight: 800;
+    }
+
+
+/* Final CTA */
+
+.final-cta {
+    background: #f0fdfa;
+}
+
+    .final-cta h2 {
+        font-size: 2rem;
+        font-weight: 800;
+    }
+
+
+/* Responsive */
+
+@media (max-width: 768px) {
+
+    .hero-title {
+        letter-spacing: -1px;
+    }
+
+    .ticket-preview {
+        padding: 22px;
+    }
+
+    .organization-banner {
+        padding: 30px;
+    }
+
+        .organization-banner h2 {
+            font-size: 1.7rem;
+        }
+
+    .section-heading h2 {
+        font-size: 1.8rem;
+    }
+}
