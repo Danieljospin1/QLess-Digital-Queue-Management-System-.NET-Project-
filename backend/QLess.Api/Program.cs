@@ -1,0 +1,57 @@
+using DotNetEnv;
+using QLess.Api.Data;
+
+
+// Find .env by searching the current directory and its parents.
+// This works whether dotnet run is executed from the repository
+// root or from the API project directory.
+var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
+
+while (directory != null &&
+       !File.Exists(Path.Combine(directory.FullName, ".env")))
+{
+    directory = directory.Parent;
+}
+
+if (directory != null)
+{
+    Env.Load(Path.Combine(directory.FullName, ".env"));
+}
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Register application services
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+// Register database connection factory
+builder.Services.AddSingleton<DbConnectionFactory>();
+
+// CORS configuration
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("ReactFrontend", policy =>
+    {
+        policy
+            .WithOrigins("http://localhost:5173")
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.UseCors("ReactFrontend");
+
+app.UseAuthorization();
+
+app.MapControllers();
+
+app.Run();
