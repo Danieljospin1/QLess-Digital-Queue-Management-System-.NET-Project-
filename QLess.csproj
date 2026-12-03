@@ -8,6 +8,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="backend\QLess.Api\**" />
+    <EmbeddedResource Remove="backend\QLess.Api\**" />
+    <None Remove="backend\QLess.Api\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EditorConfigFiles Remove="C:\Users\jospin\source\repos\Danieljospin1\QLess-Digital-Queue-Management-System-.NET-Project-\.editorconfig" />
   </ItemGroup>
 
@@ -24,7 +30,12 @@
   <ItemGroup>
     <Folder Include="backend\QLess.Api\Models\" />
     <Folder Include="backend\QLess.Api\Middleware\" />
-    <Folder Include="backend\QLess.Api\Services\" />
+    <Folder Include="frontend\src\routes\" />
+    <Folder Include="frontend\src\pages\auth\" />
+    <Folder Include="frontend\src\pages\admin\" />
+    <Folder Include="frontend\src\pages\employee\" />
+    <Folder Include="frontend\src\pages\client\" />
+    <Folder Include="frontend\src\pages\public\" />
   </ItemGroup>
 
 </Project>

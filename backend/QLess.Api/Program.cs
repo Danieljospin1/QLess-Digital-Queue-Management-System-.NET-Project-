@@ -1,5 +1,7 @@
 using DotNetEnv;
 using QLess.Api.Data;
+using Microsoft.AspNetCore.DataProtection;
+using QLess.Api.Services;
 
 
 // Find .env by searching the current directory and its parents.
@@ -27,6 +29,7 @@ builder.Services.AddSwaggerGen();
 
 // Register database connection factory
 builder.Services.AddSingleton<DbConnectionFactory>();
+builder.Services.AddScoped<MfaEnrollmentTokenService>();
 
 // CORS configuration
 builder.Services.AddCors(options =>
@@ -39,6 +42,19 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod();
     });
 });
+
+//  Persist the ASP.NET Data Protection keys
+
+var keyDirectory = Path.Combine(
+    builder.Environment.ContentRootPath,
+    ".keys");
+
+Directory.CreateDirectory(keyDirectory);
+
+builder.Services
+    .AddDataProtection()
+    .SetApplicationName("QLess")
+    .PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 
 var app = builder.Build();
 

@@ -1,3 +1,3 @@
 <Solution>
-  <Project Path="QLess.csproj" />
+  <Project Path="backend\QLess.Api\QLess.Api.csproj" />
 </Solution>

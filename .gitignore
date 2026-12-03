@@ -20,6 +20,8 @@ Thumbs.db
 .env.*
 !.env.example
 
+backend/QLess.Api/.keys/
+
 # React
 frontend/node_modules/
 frontend/dist/
