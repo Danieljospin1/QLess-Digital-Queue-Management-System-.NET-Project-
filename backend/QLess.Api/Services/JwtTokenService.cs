@@ -1,5 +1,6 @@
 using Microsoft.IdentityModel.Tokens;
 using System;
+using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -16,11 +17,11 @@ public class JwtTokenService
     }
 
     public string GenerateToken(
-        int userId,
-        string fullName,
-        string email,
-        string role,
-        int organizationId)
+         int userId,
+    string fullName,
+    string email,
+    string role,
+    int? organizationId)
     {
         var key = _configuration["Jwt:Key"]
             ?? throw new InvalidOperationException("JWT key is missing.");
@@ -41,15 +42,22 @@ public class JwtTokenService
             securityKey,
             SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
+{
+    new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
+    new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+    new Claim(ClaimTypes.Name, fullName),
+    new Claim(ClaimTypes.Email, email),
+    new Claim("role", role)
+};
+
+        if (organizationId.HasValue)
         {
-            new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new Claim("name", fullName),
-            new Claim("email", email),
-            new Claim("role", role),
-            new Claim("organizationId", organizationId.ToString())
-        };
+            claims.Add(new Claim(
+                "organizationId",
+                organizationId.Value.ToString()
+            ));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,
