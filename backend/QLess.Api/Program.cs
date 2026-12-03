@@ -5,6 +5,7 @@ using QLess.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using Microsoft.OpenApi;
 
 
 // Find .env by searching the current directory and its parents.
@@ -28,7 +29,27 @@ var builder = WebApplication.CreateBuilder(args);
 // Register application services
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer",
+        new OpenApiSecurityScheme
+        {
+            Name = "Authorization",
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+            Description = "Enter your JWT access token."
+        });
+
+    options.AddSecurityRequirement(document =>
+        new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+        });
+});
+
 
 // Register database connection factory
 builder.Services.AddSingleton<DbConnectionFactory>();
@@ -119,6 +140,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors("ReactFrontend");
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
