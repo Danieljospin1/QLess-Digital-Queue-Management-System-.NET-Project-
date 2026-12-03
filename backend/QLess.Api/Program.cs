@@ -2,6 +2,9 @@ using DotNetEnv;
 using QLess.Api.Data;
 using Microsoft.AspNetCore.DataProtection;
 using QLess.Api.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 
 // Find .env by searching the current directory and its parents.
@@ -30,6 +33,7 @@ builder.Services.AddSwaggerGen();
 // Register database connection factory
 builder.Services.AddSingleton<DbConnectionFactory>();
 builder.Services.AddScoped<MfaEnrollmentTokenService>();
+builder.Services.AddScoped<JwtTokenService>();
 
 // CORS configuration
 builder.Services.AddCors(options =>
@@ -55,6 +59,55 @@ builder.Services
     .AddDataProtection()
     .SetApplicationName("QLess")
     .PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("JWT signing key is not configured.");
+
+var jwtIssuer = builder.Configuration["Jwt:Issuer"]
+    ?? throw new InvalidOperationException("JWT issuer is not configured.");
+
+var jwtAudience = builder.Configuration["Jwt:Audience"]
+    ?? throw new InvalidOperationException("JWT audience is not configured.");
+
+var jwtKeyBytes = Convert.FromBase64String(jwtKey);
+
+if (jwtKeyBytes.Length < 32)
+{
+    throw new InvalidOperationException(
+        "JWT signing key must contain at least 32 bytes.");
+}
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
+
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes),
+
+            ValidAlgorithms = new[]
+            {
+                SecurityAlgorithms.HmacSha256
+            },
+
+            RoleClaimType = "role",
+            NameClaimType = "name"
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
