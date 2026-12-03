@@ -24,7 +24,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const response = await api.post("/auth/admin/login", {
+      const response = await api.post("/auth/login", {
         email: email.trim(),
         password,
       });
@@ -64,7 +64,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const response = await api.post("/auth/admin/verify-mfa", {
+      const response = await api.post("/auth/verify-mfa", {
         loginChallengeToken,
         code,
       });

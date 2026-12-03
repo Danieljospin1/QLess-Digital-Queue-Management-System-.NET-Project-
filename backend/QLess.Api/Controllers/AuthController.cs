@@ -1,6 +1,8 @@
+
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 using OtpNet;
 using QLess.Api.Data;
 using QLess.Api.DTOs.Auth;
@@ -15,7 +17,7 @@ using System.Threading.Tasks;
 namespace QLess.Api.Controllers;
 
 [ApiController]
-[Route("api/auth/admin")]
+[Route("api/auth")]
 public class AuthController : ControllerBase
 {
     private readonly DbConnectionFactory _dbFactory;
@@ -40,12 +42,13 @@ public class AuthController : ControllerBase
     }
 
     // ---------------------------------------------------------
-    // POST: /api/auth/admin/login
+    // POST: /api/auth/login
+    // Supports CUSTOMER, EMPLOYEE and ADMIN.
     // ---------------------------------------------------------
 
     [HttpPost("login")]
     public async Task<IActionResult> Login(
-        [FromBody] AdminLoginRequest request,
+        [FromBody] LoginRequest request,
         CancellationToken cancellationToken)
     {
         try
@@ -63,15 +66,15 @@ public class AuthController : ControllerBase
                     OrganizationId,
                     MfaEnabled
                 FROM dbo.Users
-                WHERE Email = @Email
-                  AND Role = 'ADMIN';
+                WHERE Email = @Email;
                 """;
 
             int userId;
             string fullName;
             string email;
             string passwordHash;
-            int organizationId;
+            string role;
+            int? organizationId;
             bool mfaEnabled;
 
             await using (var command = new SqlCommand(sql, connection))
@@ -94,14 +97,21 @@ public class AuthController : ControllerBase
                 userId = reader.GetInt32(reader.GetOrdinal("UserId"));
                 fullName = reader.GetString(reader.GetOrdinal("FullName"));
                 email = reader.GetString(reader.GetOrdinal("Email"));
-                passwordHash = reader.GetString(reader.GetOrdinal("PasswordHash"));
-                organizationId = reader.GetInt32(
-                    reader.GetOrdinal("OrganizationId"));
+                passwordHash = reader.GetString(
+                    reader.GetOrdinal("PasswordHash"));
+                role = reader.GetString(reader.GetOrdinal("Role"));
+
+                int organizationOrdinal =
+                    reader.GetOrdinal("OrganizationId");
+
+                organizationId = reader.IsDBNull(organizationOrdinal)
+                    ? null
+                    : reader.GetInt32(organizationOrdinal);
+
                 mfaEnabled = reader.GetBoolean(
                     reader.GetOrdinal("MfaEnabled"));
             }
 
-            // Verify the password using BCrypt.
             if (!BCrypt.Net.BCrypt.Verify(
                 request.Password, passwordHash))
             {
@@ -111,16 +121,62 @@ public class AuthController : ControllerBase
                 });
             }
 
-            // Administrators must complete MFA enrollment first.
-            if (!mfaEnabled)
+            // Only the three supported roles can authenticate.
+            if (role != "CUSTOMER" &&
+                role != "EMPLOYEE" &&
+                role != "ADMIN")
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new
+                return Unauthorized(new
                 {
-                    message = "MFA enrollment must be completed before login."
+                    message = "Invalid email or password."
                 });
             }
 
-            // Generate a random temporary challenge token.
+            // Organization users must have MFA enabled.
+            if ((role == "ADMIN" || role == "EMPLOYEE") &&
+                !mfaEnabled)
+            {
+                return StatusCode(
+                    StatusCodes.Status403Forbidden,
+                    new
+                    {
+                        message =
+                            "MFA enrollment must be completed before login."
+                    });
+            }
+
+            // Customers can sign in directly if their account
+            // does not have MFA enabled.
+            if (role == "CUSTOMER" && !mfaEnabled)
+            {
+                var jwt = _jwtTokenService.GenerateToken(
+                    userId,
+                    fullName,
+                    email,
+                    role,
+                    organizationId);
+
+                return Ok(new
+                {
+                    message = "Login successful.",
+                    requiresMfa = false,
+                    accessToken = jwt,
+                    tokenType = "Bearer",
+                    expiresIn = 900,
+                    expiresInMinutes = 15,
+                    user = new
+                    {
+                        userId,
+                        fullName,
+                        email,
+                        role,
+                        organizationId
+                    }
+                });
+            }
+
+            // Admins, employees and customers with MFA enabled
+            // must complete the MFA challenge.
             var challengeToken = Convert.ToBase64String(
                 RandomNumberGenerator.GetBytes(32))
                 .TrimEnd('=')
@@ -143,7 +199,11 @@ public class AuthController : ControllerBase
                     @SessionId,
                     @UserId,
                     @TokenHash,
-                    DATEADD(MINUTE, @ExpirationMinutes, SYSUTCDATETIME())
+                    DATEADD(
+                        MINUTE,
+                        @ExpirationMinutes,
+                        SYSUTCDATETIME()
+                    )
                 );
                 """;
 
@@ -168,7 +228,6 @@ public class AuthController : ControllerBase
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            // No JWT is issued at this stage.
             return Ok(new
             {
                 message = "Password verified. Complete MFA verification.",
@@ -179,22 +238,25 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Administrator login failed.");
+            _logger.LogError(ex, "Login failed.");
 
-            return StatusCode(StatusCodes.Status500InternalServerError, new
-            {
-                message = "An unexpected error occurred during login."
-            });
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new
+                {
+                    message = "An unexpected error occurred during login."
+                });
         }
     }
 
     // ---------------------------------------------------------
-    // POST: /api/auth/admin/verify-mfa
+    // POST: /api/auth/verify-mfa
+    // Supports every role that has an MFA challenge.
     // ---------------------------------------------------------
 
     [HttpPost("verify-mfa")]
     public async Task<IActionResult> VerifyMfa(
-        [FromBody] AdminMfaVerificationRequest request,
+        [FromBody] MfaVerificationRequest request,
         CancellationToken cancellationToken)
     {
         try
@@ -228,8 +290,8 @@ public class AuthController : ControllerBase
                       AND s.ConsumedAt IS NULL
                       AND s.ExpiresAt > SYSUTCDATETIME()
                       AND s.AttemptCount < @MaxAttempts
-                      AND u.Role = 'ADMIN'
-                      AND u.MfaEnabled = 1;
+                      AND u.MfaEnabled = 1
+                      AND u.Role IN ('ADMIN', 'EMPLOYEE', 'CUSTOMER');
                     """;
 
                 Guid sessionId;
@@ -237,7 +299,8 @@ public class AuthController : ControllerBase
                 int attemptCount;
                 string fullName;
                 string email;
-                int organizationId;
+                string role;
+                int? organizationId;
                 string encryptedTotpSecret;
 
                 await using (var command = new SqlCommand(
@@ -282,14 +345,36 @@ public class AuthController : ControllerBase
                     email = reader.GetString(
                         reader.GetOrdinal("Email"));
 
-                    organizationId = reader.GetInt32(
-                        reader.GetOrdinal("OrganizationId"));
+                    role = reader.GetString(
+                        reader.GetOrdinal("Role"));
 
-                    encryptedTotpSecret = reader.GetString(
-                        reader.GetOrdinal("TotpSecretEncrypted"));
+                    int organizationOrdinal =
+                        reader.GetOrdinal("OrganizationId");
+
+                    organizationId = reader.IsDBNull(organizationOrdinal)
+                        ? null
+                        : reader.GetInt32(organizationOrdinal);
+
+                    int secretOrdinal =
+                        reader.GetOrdinal("TotpSecretEncrypted");
+
+                    if (reader.IsDBNull(secretOrdinal))
+                    {
+                        await reader.DisposeAsync();
+
+                        await transaction.RollbackAsync(
+                            CancellationToken.None);
+
+                        return Unauthorized(new
+                        {
+                            message = "MFA is not configured for this account."
+                        });
+                    }
+
+                    encryptedTotpSecret =
+                        reader.GetString(secretOrdinal);
                 }
 
-                // Decrypt the stored TOTP secret.
                 var secretBase32 = _totpProtector.Unprotect(
                     encryptedTotpSecret);
 
@@ -347,7 +432,6 @@ public class AuthController : ControllerBase
                     });
                 }
 
-                // Consume the challenge before issuing the JWT.
                 const string consumeSql = """
                     UPDATE dbo.MfaLoginSessions
                     SET ConsumedAt = SYSUTCDATETIME()
@@ -377,28 +461,28 @@ public class AuthController : ControllerBase
                     }
                 }
 
-                // Generate the JWT while the transaction is still open.
                 var jwt = _jwtTokenService.GenerateToken(
                     userId,
                     fullName,
                     email,
-                    "ADMIN",
+                    role,
                     organizationId);
 
                 await transaction.CommitAsync(cancellationToken);
 
                 return Ok(new
                 {
-                    message = "Administrator authenticated successfully.",
+                    message = "Authentication successful.",
                     accessToken = jwt,
                     tokenType = "Bearer",
+                    expiresIn = 900,
                     expiresInMinutes = 15,
                     user = new
                     {
                         userId,
                         fullName,
                         email,
-                        role = "ADMIN",
+                        role,
                         organizationId
                     }
                 });
@@ -411,12 +495,14 @@ public class AuthController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Administrator MFA verification failed.");
+            _logger.LogError(ex, "MFA verification failed.");
 
-            return StatusCode(StatusCodes.Status500InternalServerError, new
-            {
-                message = "An unexpected error occurred during MFA verification."
-            });
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new
+                {
+                    message = "An unexpected error occurred during MFA verification."
+                });
         }
     }
 }

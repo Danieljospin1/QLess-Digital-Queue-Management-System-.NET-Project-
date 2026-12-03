@@ -1,8 +1,9 @@
+
 using System.ComponentModel.DataAnnotations;
 
 namespace QLess.Api.DTOs.Auth;
 
-public class AdminMfaVerificationRequest
+public class MfaVerificationRequest
 {
     [Required]
     public string LoginChallengeToken { get; set; } = string.Empty;
