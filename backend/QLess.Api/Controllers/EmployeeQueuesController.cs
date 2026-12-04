@@ -197,11 +197,6 @@ public class EmployeeQueuesController : ControllerBase
                     END) AS CalledTickets,
 
                     SUM(CASE
-                        WHEN t.Status = 'SERVING' THEN 1
-                        ELSE 0
-                    END) AS ServingTickets,
-
-                    SUM(CASE
                         WHEN t.Status = 'SERVED' THEN 1
                         ELSE 0
                     END) AS CompletedTickets,
@@ -267,9 +262,6 @@ public class EmployeeQueuesController : ControllerBase
 
                     response.CalledTickets = reader.GetInt32(
                         reader.GetOrdinal("CalledTickets"));
-
-                    response.ServingTickets = reader.GetInt32(
-                        reader.GetOrdinal("ServingTickets"));
 
                     response.CompletedTickets = reader.GetInt32(
                         reader.GetOrdinal("CompletedTickets"));
@@ -1272,7 +1264,7 @@ public class EmployeeQueuesController : ControllerBase
             SELECT COUNT(1)
             FROM dbo.Tickets WITH (UPDLOCK, HOLDLOCK)
             WHERE QueueId = @QueueId
-              AND Status IN ('WAITING', 'CALLED', 'SERVING');
+              AND Status IN ('WAITING', 'CALLED');
             """;
 
             int unfinishedTickets;
@@ -1296,7 +1288,7 @@ public class EmployeeQueuesController : ControllerBase
 
                 return Conflict(new
                 {
-                    message = "The queue cannot be ended while unfinished tickets remain. Serve, skip, or cancel the remaining tickets first.",
+                    message = "The queue cannot be ended while waiting or currently called tickets remain. Complete, skip, or cancel those tickets first.",
                     unfinishedTickets
                 });
             }
@@ -1346,6 +1338,494 @@ public class EmployeeQueuesController : ControllerBase
             throw;
         }
     }
+
+
+    // POST: api/employee/queue/next
+    [HttpPost("next")]
+    public async Task<IActionResult> CallNextCustomer(
+        CancellationToken cancellationToken)
+    {
+        if (!int.TryParse(
+            User.FindFirstValue("sub"),
+            out int employeeId))
+        {
+            return Unauthorized(new
+            {
+                message = "Invalid employee identity."
+            });
+        }
+
+        await using var connection =
+            _dbConnectionFactory.CreateConnection();
+
+        await connection.OpenAsync(cancellationToken);
+
+        await using var transaction =
+            await connection.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+        try
+        {
+            // 1. Resolve the employee's active counter and service.
+            const string assignmentSql = """
+        SELECT
+            o.TimeZoneId,
+            c.CounterId,
+            c.CounterName,
+            c.CounterNumber,
+            s.ServiceId,
+            s.ServiceName
+        FROM dbo.Users u WITH (UPDLOCK, HOLDLOCK)
+        INNER JOIN dbo.Branches b WITH (UPDLOCK, HOLDLOCK)
+            ON b.BranchId = u.BranchId
+           AND b.OrganizationId = u.OrganizationId
+        INNER JOIN dbo.Counters c WITH (UPDLOCK, HOLDLOCK)
+            ON c.AssignedStaffId = u.UserId
+           AND c.BranchId = b.BranchId
+        INNER JOIN dbo.Services s WITH (UPDLOCK, HOLDLOCK)
+            ON s.ServiceId = c.ServiceId
+           AND s.OrganizationId = u.OrganizationId
+        INNER JOIN dbo.Organizations o
+            ON o.OrganizationId = u.OrganizationId
+        INNER JOIN dbo.EmployeeServices es WITH (UPDLOCK, HOLDLOCK)
+            ON es.EmployeeUserId = u.UserId
+           AND es.ServiceId = s.ServiceId
+           AND es.OrganizationId = u.OrganizationId
+           AND es.BranchId = b.BranchId
+        WHERE u.UserId = @EmployeeId
+          AND u.Role = 'EMPLOYEE'
+          AND u.IsActive = 1
+          AND b.IsActive = 1
+          AND c.IsActive = 1
+          AND s.IsActive = 1;
+        """;
+
+            int counterId = 0;
+            string counterName = string.Empty;
+            int counterNumber = 0;
+            int serviceId = 0;
+            string serviceName = string.Empty;
+            string timeZoneId = string.Empty;
+            bool assignmentFound = false;
+
+            await using (var command = new SqlCommand(
+                assignmentSql,
+                connection,
+                (SqlTransaction)transaction))
+            {
+                command.Parameters.Add(
+                    "@EmployeeId",
+                    SqlDbType.Int).Value = employeeId;
+
+                await using (var reader =
+                    await command.ExecuteReaderAsync(cancellationToken))
+                {
+                    if (await reader.ReadAsync(cancellationToken))
+                    {
+                        assignmentFound = true;
+
+                        timeZoneId = reader.GetString(
+                            reader.GetOrdinal("TimeZoneId"));
+
+                        counterId = reader.GetInt32(
+                            reader.GetOrdinal("CounterId"));
+
+                        counterName = reader.GetString(
+                            reader.GetOrdinal("CounterName"));
+
+                        counterNumber = reader.GetInt32(
+                            reader.GetOrdinal("CounterNumber"));
+
+                        serviceId = reader.GetInt32(
+                            reader.GetOrdinal("ServiceId"));
+
+                        serviceName = reader.GetString(
+                            reader.GetOrdinal("ServiceName"));
+                    }
+                }
+            }
+
+            if (!assignmentFound)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return Conflict(new
+                {
+                    message = "You do not have an active counter and service assignment."
+                });
+            }
+
+            // 2. Calculate today's date using the organization's timezone.
+            TimeZoneInfo timeZone;
+
+            try
+            {
+                timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return StatusCode(500, new
+                {
+                    message = "The organization's configured timezone could not be found."
+                });
+            }
+            catch (InvalidTimeZoneException)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return StatusCode(500, new
+                {
+                    message = "The organization's configured timezone is invalid."
+                });
+            }
+
+            DateTime queueDate = TimeZoneInfo
+                .ConvertTimeFromUtc(DateTime.UtcNow, timeZone)
+                .Date;
+
+            // 3. Lock today's queue. This serializes Next operations
+            // for this queue so two requests cannot call the same ticket.
+            const string queueSql = """
+        SELECT QueueId, QueueStatus
+        FROM dbo.Queues WITH (UPDLOCK, HOLDLOCK)
+        WHERE CounterId = @CounterId
+          AND QueueDate = @QueueDate;
+        """;
+
+            int? queueId = null;
+            string? queueStatus = null;
+
+            await using (var command = new SqlCommand(
+                queueSql,
+                connection,
+                (SqlTransaction)transaction))
+            {
+                command.Parameters.Add(
+                    "@CounterId",
+                    SqlDbType.Int).Value = counterId;
+
+                command.Parameters.Add(
+                    "@QueueDate",
+                    SqlDbType.Date).Value = queueDate;
+
+                await using (var reader =
+                    await command.ExecuteReaderAsync(cancellationToken))
+                {
+                    if (await reader.ReadAsync(cancellationToken))
+                    {
+                        queueId = reader.GetInt32(
+                            reader.GetOrdinal("QueueId"));
+
+                        queueStatus = reader.GetString(
+                            reader.GetOrdinal("QueueStatus"));
+                    }
+                }
+            }
+
+            if (!queueId.HasValue)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return NotFound(new
+                {
+                    message = "There is no queue for your counter today. Start the queue first."
+                });
+            }
+
+            if (queueStatus != "OPEN")
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return Conflict(new
+                {
+                    message = $"You cannot call the next customer because the queue is {queueStatus}."
+                });
+            }
+
+            // 4. Find the ticket currently being handled.
+            // In this workflow, CALLED means the customer is currently
+            // being served. There must never be more than one.
+            const string currentTicketSql = """
+        SELECT TOP (2)
+            TicketId,
+            TicketNumber,
+            QueuePosition,
+            CustomerId
+        FROM dbo.Tickets WITH (UPDLOCK, HOLDLOCK)
+        WHERE QueueId = @QueueId
+          AND Status = 'CALLED'
+        ORDER BY CalledAt, TicketId;
+        """;
+
+            int? currentTicketId = null;
+            string? currentTicketNumber = null;
+            int? currentQueuePosition = null;
+            int? currentCustomerId = null;
+            bool multipleCurrentTickets = false;
+
+            await using (var command = new SqlCommand(
+                currentTicketSql,
+                connection,
+                (SqlTransaction)transaction))
+            {
+                command.Parameters.Add(
+                    "@QueueId",
+                    SqlDbType.Int).Value = queueId.Value;
+
+                await using (var reader =
+                    await command.ExecuteReaderAsync(cancellationToken))
+                {
+                    if (await reader.ReadAsync(cancellationToken))
+                    {
+                        currentTicketId = reader.GetInt32(
+                            reader.GetOrdinal("TicketId"));
+
+                        currentTicketNumber = reader.GetString(
+                            reader.GetOrdinal("TicketNumber"));
+
+                        currentQueuePosition = reader.GetInt32(
+                            reader.GetOrdinal("QueuePosition"));
+
+                        currentCustomerId = reader.GetInt32(
+                            reader.GetOrdinal("CustomerId"));
+
+                        if (await reader.ReadAsync(cancellationToken))
+                        {
+                            multipleCurrentTickets = true;
+                        }
+                    }
+                }
+            }
+
+            if (multipleCurrentTickets)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return Conflict(new
+                {
+                    message = "The queue has multiple CALLED tickets. Resolve this data inconsistency before continuing."
+                });
+            }
+
+            // 5. Complete the previous customer, if one exists.
+            object? completedTicket = null;
+
+            if (currentTicketId.HasValue)
+            {
+                const string completeTicketSql = """
+            UPDATE dbo.Tickets
+            SET
+                Status = 'SERVED',
+                CompletedAt = SYSUTCDATETIME()
+            WHERE TicketId = @TicketId
+              AND QueueId = @QueueId
+              AND Status = 'CALLED';
+            """;
+
+                int affectedRows;
+
+                await using (var command = new SqlCommand(
+                    completeTicketSql,
+                    connection,
+                    (SqlTransaction)transaction))
+                {
+                    command.Parameters.Add(
+                        "@TicketId",
+                        SqlDbType.Int).Value = currentTicketId.Value;
+
+                    command.Parameters.Add(
+                        "@QueueId",
+                        SqlDbType.Int).Value = queueId.Value;
+
+                    affectedRows =
+                        await command.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                if (affectedRows != 1)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "The current ticket changed before it could be completed. Refresh and try again."
+                    });
+                }
+
+                completedTicket = new
+                {
+                    ticketId = currentTicketId.Value,
+                    ticketNumber = currentTicketNumber!,
+                    queuePosition = currentQueuePosition!.Value,
+                    customerId = currentCustomerId!.Value,
+                    status = "SERVED"
+                };
+            }
+
+            // 6. Select the next waiting ticket in FIFO order.
+            const string nextTicketSql = """
+        SELECT TOP (1)
+            t.TicketId,
+            t.TicketNumber,
+            t.QueuePosition,
+            t.CustomerId,
+            u.FullName AS CustomerName,
+            u.PhoneNumber AS CustomerPhone
+        FROM dbo.Tickets t WITH (UPDLOCK, HOLDLOCK)
+        INNER JOIN dbo.Users u
+            ON u.UserId = t.CustomerId
+        WHERE t.QueueId = @QueueId
+          AND t.Status = 'WAITING'
+        ORDER BY t.QueuePosition ASC, t.CreatedAt ASC, t.TicketId ASC;
+        """;
+
+            int? nextTicketId = null;
+            string? nextTicketNumber = null;
+            int? nextQueuePosition = null;
+            int? nextCustomerId = null;
+            string? nextCustomerName = null;
+            string? nextCustomerPhone = null;
+
+            await using (var command = new SqlCommand(
+                nextTicketSql,
+                connection,
+                (SqlTransaction)transaction))
+            {
+                command.Parameters.Add(
+                    "@QueueId",
+                    SqlDbType.Int).Value = queueId.Value;
+
+                await using (var reader =
+                    await command.ExecuteReaderAsync(cancellationToken))
+                {
+                    if (await reader.ReadAsync(cancellationToken))
+                    {
+                        nextTicketId = reader.GetInt32(
+                            reader.GetOrdinal("TicketId"));
+
+                        nextTicketNumber = reader.GetString(
+                            reader.GetOrdinal("TicketNumber"));
+
+                        nextQueuePosition = reader.GetInt32(
+                            reader.GetOrdinal("QueuePosition"));
+
+                        nextCustomerId = reader.GetInt32(
+                            reader.GetOrdinal("CustomerId"));
+
+                        nextCustomerName = reader.GetString(
+    reader.GetOrdinal("CustomerName"));
+
+                        nextCustomerPhone = reader.IsDBNull(
+                            reader.GetOrdinal("CustomerPhone"))
+                                ? null
+                                : reader.GetString(reader.GetOrdinal("CustomerPhone"));
+                    }
+                }
+            }
+
+            // 7. Mark the next customer as CALLED.
+            object? calledTicket = null;
+
+            if (nextTicketId.HasValue)
+            {
+                const string callTicketSql = """
+            UPDATE dbo.Tickets
+            SET
+                Status = 'CALLED',
+                CalledAt = SYSUTCDATETIME(),
+                ServedByUserId = @EmployeeId
+            WHERE TicketId = @TicketId
+              AND QueueId = @QueueId
+              AND Status = 'WAITING';
+            """;
+
+                int affectedRows;
+
+                await using (var command = new SqlCommand(
+                    callTicketSql,
+                    connection,
+                    (SqlTransaction)transaction))
+                {
+                    command.Parameters.Add(
+                        "@EmployeeId",
+                        SqlDbType.Int).Value = employeeId;
+
+                    command.Parameters.Add(
+                        "@TicketId",
+                        SqlDbType.Int).Value = nextTicketId.Value;
+
+                    command.Parameters.Add(
+                        "@QueueId",
+                        SqlDbType.Int).Value = queueId.Value;
+
+                    affectedRows =
+                        await command.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                if (affectedRows != 1)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "The next ticket changed before it could be called. Refresh and try again."
+                    });
+                }
+
+                calledTicket = new
+                {
+                    ticketId = nextTicketId.Value,
+                    ticketNumber = nextTicketNumber!,
+                    queuePosition = nextQueuePosition!.Value,
+                    customerId = nextCustomerId!.Value,
+                    status = "CALLED",
+                    customerName = nextCustomerName,
+                    customerPhone = nextCustomerPhone,
+                };
+            }
+
+            // 8. Commit both ticket changes together.
+            await transaction.CommitAsync(cancellationToken);
+
+            return Ok(new
+            {
+                message = calledTicket == null
+                    ? completedTicket == null
+                        ? "There are no waiting customers."
+                        : "The previous customer was completed. There are no more waiting customers."
+                    : "Next customer called successfully.",
+
+                queueId = queueId.Value,
+                counterId,
+                counterName,
+                counterNumber,
+                serviceId,
+                serviceName,
+                completedTicket,
+                calledTicket,
+                hasNextCustomer = calledTicket != null
+            });
+        }
+        catch
+        {
+            try
+            {
+                if (transaction.Connection != null)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+            }
+            catch
+            {
+                // Preserve the original exception.
+            }
+
+            throw;
+        }
+    }
+
 
 
 

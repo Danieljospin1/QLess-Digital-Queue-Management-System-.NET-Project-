@@ -21,7 +21,7 @@ public class EmployeeCurrentQueueResponse
     public int TotalTickets { get; set; }
     public int WaitingTickets { get; set; }
     public int CalledTickets { get; set; }
-    public int ServingTickets { get; set; }
+   
     public int CompletedTickets { get; set; }
     public int SkippedTickets { get; set; }
     public int CancelledTickets { get; set; }
