@@ -8,7 +8,12 @@ import "./Login.css";
 
 export default function Login() {
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+
+  const {
+    signIn,
+    beginEmployeeOnboarding,
+    clearEmployeeOnboarding,
+  } = useAuth();
 
   const [step, setStep] = useState("credentials");
   const [email, setEmail] = useState("");
@@ -20,8 +25,10 @@ export default function Login() {
 
   async function submitCredentials(event) {
     event.preventDefault();
+
     setError("");
     setLoading(true);
+    clearEmployeeOnboarding();
 
     try {
       const response = await api.post("/auth/login", {
@@ -31,9 +38,33 @@ export default function Login() {
 
       const data = response.data;
 
+      // 1. Employee must complete initial MFA enrollment.
+      if (data.requiresEnrollment) {
+        if (
+          !data.onboardingToken ||
+          !data.user ||
+          data.user.role !== "EMPLOYEE"
+        ) {
+          throw new Error(
+            "The server returned an incomplete employee enrollment response."
+          );
+        }
+
+        beginEmployeeOnboarding(data);
+
+        navigate("/employee/mfa-invitation", {
+          replace: true,
+        });
+
+        return;
+      }
+
+      // 2. User must verify an existing authenticator setup.
       if (data.requiresMfa) {
         if (!data.loginChallengeToken) {
-          throw new Error("The server did not return an MFA challenge.");
+          throw new Error(
+            "The server did not return an MFA challenge."
+          );
         }
 
         setLoginChallengeToken(data.loginChallengeToken);
@@ -41,16 +72,23 @@ export default function Login() {
         return;
       }
 
+      // 3. Direct login, currently applicable to customers without MFA.
       if (!data.accessToken || !data.user) {
-        throw new Error("The server returned an incomplete login response.");
+        throw new Error(
+          "The server returned an incomplete login response."
+        );
       }
 
       signIn(data);
-      navigate(getDestination(data.user.role), { replace: true });
+
+      navigate(getDestination(data.user.role), {
+        replace: true,
+      });
     } catch (err) {
       setError(
         err.response?.data?.message ||
           err.response?.data?.title ||
+          err.message ||
           "Sign-in failed. Check your email and password."
       );
     } finally {
@@ -60,6 +98,7 @@ export default function Login() {
 
   async function submitMfaCode(event) {
     event.preventDefault();
+
     setError("");
     setLoading(true);
 
@@ -72,12 +111,18 @@ export default function Login() {
       const data = response.data;
 
       if (!data.accessToken || !data.user) {
-        throw new Error("The server returned an incomplete login response.");
+        throw new Error(
+          "The server returned an incomplete login response."
+        );
       }
 
       signIn(data);
       setLoginChallengeToken("");
-      navigate(getDestination(data.user.role), { replace: true });
+      setCode("");
+
+      navigate(getDestination(data.user.role), {
+        replace: true,
+      });
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -101,7 +146,13 @@ export default function Login() {
       <section className="login-card">
         <div className="login-heading">
           <span className="login-eyebrow">QLESS ACCOUNT</span>
-          <h1>{step === "mfa" ? "Verify your sign-in" : "Welcome back"}</h1>
+
+          <h1>
+            {step === "mfa"
+              ? "Verify your sign-in"
+              : "Welcome back"}
+          </h1>
+
           <p>
             {step === "mfa"
               ? "Enter the current code from your authenticator app."
@@ -119,12 +170,15 @@ export default function Login() {
           <form onSubmit={submitCredentials}>
             <div className="login-field">
               <label htmlFor="email">Email address</label>
+
               <input
                 id="email"
                 type="email"
                 autoComplete="username"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) =>
+                  setEmail(event.target.value)
+                }
                 maxLength={150}
                 required
                 placeholder="you@example.com"
@@ -133,12 +187,15 @@ export default function Login() {
 
             <div className="login-field">
               <label htmlFor="password">Password</label>
+
               <input
                 id="password"
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(event) =>
+                  setPassword(event.target.value)
+                }
                 required
                 placeholder="Enter your password"
               />
@@ -155,7 +212,10 @@ export default function Login() {
         ) : (
           <form onSubmit={submitMfaCode}>
             <div className="login-field">
-              <label htmlFor="mfaCode">Authenticator code</label>
+              <label htmlFor="mfaCode">
+                Authenticator code
+              </label>
+
               <input
                 id="mfaCode"
                 type="text"
@@ -165,13 +225,18 @@ export default function Login() {
                 maxLength={6}
                 value={code}
                 onChange={(event) =>
-                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  setCode(
+                    event.target.value
+                      .replace(/\D/g, "")
+                      .slice(0, 6)
+                  )
                 }
                 required
                 placeholder="000000"
               />
+
               <p className="login-help">
-                This step is required for administrator and employee accounts.
+                Enter the six-digit code from your authenticator app.
               </p>
             </div>
 
@@ -197,7 +262,9 @@ export default function Login() {
         {step === "credentials" && (
           <p className="login-footer">
             Registering an organization?{" "}
-            <Link to="/register">Create an organization account</Link>
+            <Link to="/register">
+              Create an organization account
+            </Link>
           </p>
         )}
       </section>
@@ -209,10 +276,13 @@ function getDestination(role) {
   switch (role) {
     case "ADMIN":
       return "/admin";
+
     case "EMPLOYEE":
       return "/employee";
+
     case "CUSTOMER":
       return "/client";
+
     default:
       return "/";
   }

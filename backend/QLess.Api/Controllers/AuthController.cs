@@ -24,6 +24,7 @@ public class AuthController : ControllerBase
     private readonly JwtTokenService _jwtTokenService;
     private readonly IDataProtector _totpProtector;
     private readonly ILogger<AuthController> _logger;
+    private readonly MfaEnrollmentTokenService _enrollmentTokenService;
 
     private const int MaxMfaAttempts = 5;
     private const int ChallengeExpirationMinutes = 5;
@@ -32,13 +33,15 @@ public class AuthController : ControllerBase
         DbConnectionFactory dbFactory,
         JwtTokenService jwtTokenService,
         IDataProtectionProvider dataProtectionProvider,
-        ILogger<AuthController> logger)
+        ILogger<AuthController> logger,
+        MfaEnrollmentTokenService enrollmentTokenService)
     {
         _dbFactory = dbFactory;
         _jwtTokenService = jwtTokenService;
         _totpProtector = dataProtectionProvider.CreateProtector(
             "QLess.MFA.TOTP.v1");
         _logger = logger;
+        _enrollmentTokenService = enrollmentTokenService;
     }
 
     // ---------------------------------------------------------
@@ -64,7 +67,8 @@ public class AuthController : ControllerBase
                     PasswordHash,
                     Role,
                     OrganizationId,
-                    MfaEnabled
+                    MfaEnabled,
+                    IsActive
                 FROM dbo.Users
                 WHERE Email = @Email;
                 """;
@@ -76,6 +80,7 @@ public class AuthController : ControllerBase
             string role;
             int? organizationId;
             bool mfaEnabled;
+            bool isActive;
 
             await using (var command = new SqlCommand(sql, connection))
             {
@@ -110,6 +115,8 @@ public class AuthController : ControllerBase
 
                 mfaEnabled = reader.GetBoolean(
                     reader.GetOrdinal("MfaEnabled"));
+                isActive = reader.GetBoolean(
+    reader.GetOrdinal("IsActive"));
             }
 
             if (!BCrypt.Net.BCrypt.Verify(
@@ -132,9 +139,47 @@ public class AuthController : ControllerBase
                 });
             }
 
-            // Organization users must have MFA enabled.
-            if ((role == "ADMIN" || role == "EMPLOYEE") &&
-                !mfaEnabled)
+            // Deactivated accounts cannot authenticate.
+            if (!isActive)
+            {
+                return StatusCode(
+                    StatusCodes.Status403Forbidden,
+                    new { message = "This account is inactive." });
+            }
+
+            // Employees without MFA must complete onboarding first.
+            // They do not receive a normal JWT at this stage.
+            if (role == "EMPLOYEE" && !mfaEnabled)
+            {
+                var onboardingToken =
+                    MfaEnrollmentTokenService.GenerateToken();
+
+                await _enrollmentTokenService.CreateOnboardingSessionAsync(
+                    connection,
+                    userId,
+                    onboardingToken,
+                    cancellationToken);
+
+                return Ok(new
+                {
+                    message = "Password verified. Complete employee MFA enrollment.",
+                    requiresEnrollment = true,
+                    enrollmentType = "EMPLOYEE_MFA",
+                    onboardingToken,
+                    expiresInSeconds = 600,
+                    user = new
+                    {
+                        userId,
+                        fullName,
+                        email,
+                        role,
+                        organizationId
+                    }
+                });
+            }
+
+            // Administrators must already have completed MFA enrollment.
+            if (role == "ADMIN" && !mfaEnabled)
             {
                 return StatusCode(
                     StatusCodes.Status403Forbidden,
@@ -291,6 +336,7 @@ public class AuthController : ControllerBase
                       AND s.ExpiresAt > SYSUTCDATETIME()
                       AND s.AttemptCount < @MaxAttempts
                       AND u.MfaEnabled = 1
+                    AND u.IsActive = 1
                       AND u.Role IN ('ADMIN', 'EMPLOYEE', 'CUSTOMER');
                     """;
 

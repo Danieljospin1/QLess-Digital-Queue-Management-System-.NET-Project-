@@ -33,7 +33,7 @@ public class JwtTokenService
             ?? throw new InvalidOperationException("JWT audience is missing.");
 
         var expirationMinutes = int.Parse(
-            _configuration["Jwt:ExpirationMinutes"] ?? "15");
+            _configuration["Jwt:ExpirationMinutes"] ?? "1000");
 
         var securityKey = new SymmetricSecurityKey(
             Convert.FromBase64String(key));

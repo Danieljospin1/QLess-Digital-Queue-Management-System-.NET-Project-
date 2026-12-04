@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using QLess.Api.Data;
 using QLess.Api.Services;
@@ -50,10 +51,12 @@ public class OrganizationsController : ControllerBase
             await connection.OpenAsync(cancellationToken);
 
             await using var transaction =
-                (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+                (SqlTransaction)await connection.BeginTransactionAsync(
+                    cancellationToken);
 
             try
             {
+                // 1. Create organization.
                 const string organizationSql = """
                     INSERT INTO dbo.Organizations
                     (
@@ -73,14 +76,18 @@ public class OrganizationsController : ControllerBase
                 {
                     command.Parameters.AddWithValue(
                         "@OrganizationName", request.OrganizationName.Trim());
+
                     command.Parameters.AddWithValue(
                         "@Email", request.OrganizationEmail.Trim());
+
                     command.Parameters.AddWithValue(
                         "@PhoneNumber",
                         (object?)request.OrganizationPhoneNumber ?? DBNull.Value);
+
                     command.Parameters.AddWithValue(
                         "@Address",
                         (object?)request.OrganizationAddress ?? DBNull.Value);
+
                     command.Parameters.AddWithValue(
                         "@TimeZoneId", request.TimeZoneId.Trim());
 
@@ -88,15 +95,69 @@ public class OrganizationsController : ControllerBase
                         cancellationToken))!;
                 }
 
+                // 2. Create the organization's initial Main Branch.
+                // The branch inherits the organization's initial address and phone.
+                const string branchSql = """
+                    INSERT INTO dbo.Branches
+                    (
+                        OrganizationId,
+                        BranchName,
+                        Address,
+                        PhoneNumber
+                    )
+                    OUTPUT INSERTED.BranchId
+                    VALUES
+                    (
+                        @OrganizationId,
+                        @BranchName,
+                        @Address,
+                        @PhoneNumber
+                    );
+                    """;
+
+                int branchId;
+
+                await using (var command = new SqlCommand(
+                    branchSql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue(
+                        "@OrganizationId", organizationId);
+
+                    command.Parameters.AddWithValue(
+                        "@BranchName", "Main Branch");
+
+                    command.Parameters.AddWithValue(
+                        "@Address",
+                        (object?)request.OrganizationAddress ?? DBNull.Value);
+
+                    command.Parameters.AddWithValue(
+                        "@PhoneNumber",
+                        (object?)request.OrganizationPhoneNumber ?? DBNull.Value);
+
+                    branchId = (int)(await command.ExecuteScalarAsync(
+                        cancellationToken))!;
+                }
+
+                // 3. Create the initial administrator.
                 const string userSql = """
                     INSERT INTO dbo.Users
                     (
-                        FullName, Email, PhoneNumber, PasswordHash, Role, OrganizationId
+                        FullName,
+                        Email,
+                        PhoneNumber,
+                        PasswordHash,
+                        Role,
+                        OrganizationId
                     )
                     OUTPUT INSERTED.UserId
                     VALUES
                     (
-                        @FullName, @Email, @PhoneNumber, @PasswordHash, @Role, @OrganizationId
+                        @FullName,
+                        @Email,
+                        @PhoneNumber,
+                        @PasswordHash,
+                        @Role,
+                        @OrganizationId
                     );
                     """;
 
@@ -107,13 +168,19 @@ public class OrganizationsController : ControllerBase
                 {
                     command.Parameters.AddWithValue(
                         "@FullName", request.AdminName.Trim());
+
                     command.Parameters.AddWithValue(
                         "@Email", request.AdminEmail.Trim());
+
                     command.Parameters.AddWithValue(
                         "@PhoneNumber",
                         (object?)request.AdminPhoneNumber ?? DBNull.Value);
-                    command.Parameters.AddWithValue("@PasswordHash", passwordHash);
+
+                    command.Parameters.AddWithValue(
+                        "@PasswordHash", passwordHash);
+
                     command.Parameters.AddWithValue("@Role", "ADMIN");
+
                     command.Parameters.AddWithValue(
                         "@OrganizationId", organizationId);
 
@@ -121,7 +188,7 @@ public class OrganizationsController : ControllerBase
                         cancellationToken))!;
                 }
 
-                // Persist the token hash in the same transaction as both inserts.
+                // 4. Create the administrator's MFA enrollment session.
                 await _enrollmentTokens.CreateSessionAsync(
                     connection,
                     transaction,
@@ -129,12 +196,14 @@ public class OrganizationsController : ControllerBase
                     enrollmentToken,
                     cancellationToken);
 
+                // 5. Commit all four operations.
                 await transaction.CommitAsync(cancellationToken);
 
                 return StatusCode(StatusCodes.Status201Created, new
                 {
-                    message = "Organization and administrator registered successfully.",
+                    message = "Organization, Main Branch, and administrator registered successfully.",
                     organizationId,
+                    branchId,
                     adminUserId,
                     enrollmentToken,
                     nextStep = "Complete administrator MFA setup."
