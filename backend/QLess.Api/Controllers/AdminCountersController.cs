@@ -1,4 +1,3 @@
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -8,7 +7,6 @@ using QLess.Api.DTOs.Admin.Counters;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -44,70 +42,111 @@ public class AdminCountersController : ControllerBase
 
         await connection.OpenAsync(cancellationToken);
 
-        try
-        {
-            var serviceExists = await IsActiveServiceAsync(
-                connection,
-                request.ServiceId,
-                organizationId,
+        await using var transaction =
+            (SqlTransaction)await connection.BeginTransactionAsync(
                 cancellationToken);
 
-            if (!serviceExists)
+        try
+        {
+            // The branch and service must both belong to this organization
+            // and must both be active.
+            bool branchAndServiceValid =
+                await IsActiveBranchAndServiceAsync(
+                    connection,
+                    transaction,
+                    request.BranchId,
+                    request.ServiceId,
+                    organizationId,
+                    cancellationToken);
+
+            if (!branchAndServiceValid)
             {
+                await transaction.RollbackAsync(CancellationToken.None);
+
                 return BadRequest(new
                 {
-                    message = "The selected service does not exist, is inactive, or does not belong to your organization."
+                    message = "The selected branch or service does not exist, is inactive, or does not belong to your organization."
                 });
             }
 
+            // Lock the employee-service assignment so that another request
+            // cannot remove it while this counter is being created.
             if (request.AssignedStaffId.HasValue)
             {
-                var staffValid = await IsValidAssignedStaffAsync(
+                bool staffValid = await IsValidAssignedStaffAsync(
                     connection,
+                    transaction,
                     request.AssignedStaffId.Value,
+                    request.BranchId,
                     request.ServiceId,
                     organizationId,
                     cancellationToken);
 
                 if (!staffValid)
                 {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
                     return BadRequest(new
                     {
-                        message = "The selected employee is not an active employee assigned to this service."
+                        message = "The selected employee must be active, belong to the selected branch, and be assigned to the selected service."
                     });
                 }
             }
 
             const string sql = """
                 INSERT INTO dbo.Counters
-                    (CounterName, CounterNumber, ServiceId, AssignedStaffId)
+                (
+                    CounterName,
+                    CounterNumber,
+                    ServiceId,
+                    BranchId,
+                    AssignedStaffId
+                )
                 OUTPUT INSERTED.CounterId
                 VALUES
-                    (@CounterName, @CounterNumber, @ServiceId, @AssignedStaffId);
+                (
+                    @CounterName,
+                    @CounterNumber,
+                    @ServiceId,
+                    @BranchId,
+                    @AssignedStaffId
+                );
                 """;
 
-            await using var command = new SqlCommand(sql, connection);
+            await using var command = new SqlCommand(
+                sql,
+                connection,
+                transaction);
 
             command.Parameters.Add(
-                "@CounterName", SqlDbType.NVarChar, 100).Value =
-                request.CounterName.Trim();
+                "@CounterName",
+                SqlDbType.NVarChar,
+                100).Value = request.CounterName.Trim();
 
             command.Parameters.Add(
-                "@CounterNumber", SqlDbType.Int).Value =
-                request.CounterNumber;
+                "@CounterNumber",
+                SqlDbType.Int).Value = request.CounterNumber;
 
             command.Parameters.Add(
-                "@ServiceId", SqlDbType.Int).Value =
-                request.ServiceId;
+                "@ServiceId",
+                SqlDbType.Int).Value = request.ServiceId;
 
             command.Parameters.Add(
-                "@AssignedStaffId", SqlDbType.Int).Value =
-                request.AssignedStaffId.HasValue
-                    ? request.AssignedStaffId.Value
-                    : DBNull.Value;
+                "@BranchId",
+                SqlDbType.Int).Value = request.BranchId;
+
+            command.Parameters.Add(
+                "@AssignedStaffId",
+                SqlDbType.Int).Value =
+                    request.AssignedStaffId.HasValue
+                        ? request.AssignedStaffId.Value
+                        : DBNull.Value;
 
             int counterId = Convert.ToInt32(
                 await command.ExecuteScalarAsync(cancellationToken));
+
+            await transaction.CommitAsync(cancellationToken);
 
             return CreatedAtAction(
                 nameof(GetCounter),
@@ -115,11 +154,14 @@ public class AdminCountersController : ControllerBase
                 new
                 {
                     counterId,
+                    branchId = request.BranchId,
                     message = "Counter created successfully."
                 });
         }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {
+            await transaction.RollbackAsync(CancellationToken.None);
+
             return Conflict(new
             {
                 message = "This counter number already exists for the selected service."
@@ -127,6 +169,8 @@ public class AdminCountersController : ControllerBase
         }
         catch (Exception ex)
         {
+            await transaction.RollbackAsync(CancellationToken.None);
+
             _logger.LogError(ex, "Error creating counter.");
 
             return StatusCode(500, new
@@ -151,16 +195,24 @@ public class AdminCountersController : ControllerBase
                 c.CounterNumber,
                 c.ServiceId,
                 s.ServiceName,
+                c.BranchId,
+                b.BranchName,
                 c.AssignedStaffId,
                 u.FullName AS AssignedStaffName,
                 c.IsActive
             FROM dbo.Counters c
             INNER JOIN dbo.Services s
                 ON s.ServiceId = c.ServiceId
+            INNER JOIN dbo.Branches b
+                ON b.BranchId = c.BranchId
+               AND b.OrganizationId = s.OrganizationId
             LEFT JOIN dbo.Users u
                 ON u.UserId = c.AssignedStaffId
             WHERE s.OrganizationId = @OrganizationId
-            ORDER BY s.ServiceName, c.CounterNumber;
+            ORDER BY
+                b.BranchName,
+                s.ServiceName,
+                c.CounterNumber;
             """;
 
         try
@@ -173,7 +225,8 @@ public class AdminCountersController : ControllerBase
             await using var command = new SqlCommand(sql, connection);
 
             command.Parameters.Add(
-                "@OrganizationId", SqlDbType.Int).Value = organizationId;
+                "@OrganizationId",
+                SqlDbType.Int).Value = organizationId;
 
             var counters = new List<CounterResponse>();
 
@@ -214,12 +267,17 @@ public class AdminCountersController : ControllerBase
                 c.CounterNumber,
                 c.ServiceId,
                 s.ServiceName,
+                c.BranchId,
+                b.BranchName,
                 c.AssignedStaffId,
                 u.FullName AS AssignedStaffName,
                 c.IsActive
             FROM dbo.Counters c
             INNER JOIN dbo.Services s
                 ON s.ServiceId = c.ServiceId
+            INNER JOIN dbo.Branches b
+                ON b.BranchId = c.BranchId
+               AND b.OrganizationId = s.OrganizationId
             LEFT JOIN dbo.Users u
                 ON u.UserId = c.AssignedStaffId
             WHERE c.CounterId = @CounterId
@@ -236,10 +294,12 @@ public class AdminCountersController : ControllerBase
             await using var command = new SqlCommand(sql, connection);
 
             command.Parameters.Add(
-                "@CounterId", SqlDbType.Int).Value = id;
+                "@CounterId",
+                SqlDbType.Int).Value = id;
 
             command.Parameters.Add(
-                "@OrganizationId", SqlDbType.Int).Value = organizationId;
+                "@OrganizationId",
+                SqlDbType.Int).Value = organizationId;
 
             await using var reader =
                 await command.ExecuteReaderAsync(cancellationToken);
@@ -256,7 +316,10 @@ public class AdminCountersController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error retrieving counter {CounterId}.", id);
+            _logger.LogError(
+                ex,
+                "Error retrieving counter {CounterId}.",
+                id);
 
             return StatusCode(500, new
             {
@@ -280,11 +343,110 @@ public class AdminCountersController : ControllerBase
 
         await connection.OpenAsync(cancellationToken);
 
+        await using var transaction =
+            (SqlTransaction)await connection.BeginTransactionAsync(
+                cancellationToken);
+
         try
         {
-            // Get the counter's existing service.
-            const string getServiceSql = """
-                SELECT c.ServiceId
+            // Lock the counter and retrieve its existing branch and service.
+            const string getCounterSql = """
+                SELECT
+                    c.BranchId,
+                    c.ServiceId
+                FROM dbo.Counters c WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.Services s
+                    ON s.ServiceId = c.ServiceId
+                WHERE c.CounterId = @CounterId
+                  AND s.OrganizationId = @OrganizationId;
+                """;
+
+            int branchId;
+            int serviceId;
+
+            await using (var getCommand = new SqlCommand(
+                getCounterSql,
+                connection,
+                transaction))
+            {
+                getCommand.Parameters.Add(
+                    "@CounterId",
+                    SqlDbType.Int).Value = id;
+
+                getCommand.Parameters.Add(
+                    "@OrganizationId",
+                    SqlDbType.Int).Value = organizationId;
+
+                await using var reader =
+                    await getCommand.ExecuteReaderAsync(cancellationToken);
+
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    await reader.DisposeAsync();
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return NotFound(new
+                    {
+                        message = "Counter not found."
+                    });
+                }
+
+                branchId = reader.GetInt32(
+                    reader.GetOrdinal("BranchId"));
+
+                serviceId = reader.GetInt32(
+                    reader.GetOrdinal("ServiceId"));
+            }
+
+            bool branchAndServiceValid =
+                await IsActiveBranchAndServiceAsync(
+                    connection,
+                    transaction,
+                    branchId,
+                    serviceId,
+                    organizationId,
+                    cancellationToken);
+
+            if (!branchAndServiceValid)
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+
+                return Conflict(new
+                {
+                    message = "This counter belongs to an inactive branch or service and cannot be updated."
+                });
+            }
+
+            if (request.AssignedStaffId.HasValue)
+            {
+                bool staffValid = await IsValidAssignedStaffAsync(
+                    connection,
+                    transaction,
+                    request.AssignedStaffId.Value,
+                    branchId,
+                    serviceId,
+                    organizationId,
+                    cancellationToken);
+
+                if (!staffValid)
+                {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return BadRequest(new
+                    {
+                        message = "The selected employee must be active, belong to this counter's branch, and be assigned to its service."
+                    });
+                }
+            }
+
+            const string updateSql = """
+                UPDATE c
+                SET
+                    c.CounterName = @CounterName,
+                    c.CounterNumber = @CounterNumber,
+                    c.AssignedStaffId = @AssignedStaffId
                 FROM dbo.Counters c
                 INNER JOIN dbo.Services s
                     ON s.ServiceId = c.ServiceId
@@ -292,78 +454,38 @@ public class AdminCountersController : ControllerBase
                   AND s.OrganizationId = @OrganizationId;
                 """;
 
-            int serviceId;
-
-            await using (var serviceCommand =
-                new SqlCommand(getServiceSql, connection))
-            {
-                serviceCommand.Parameters.Add(
-                    "@CounterId", SqlDbType.Int).Value = id;
-
-                serviceCommand.Parameters.Add(
-                    "@OrganizationId", SqlDbType.Int).Value = organizationId;
-
-                var result = await serviceCommand.ExecuteScalarAsync(
-                    cancellationToken);
-
-                if (result is null || result == DBNull.Value)
-                {
-                    return NotFound(new
-                    {
-                        message = "Counter not found."
-                    });
-                }
-
-                serviceId = Convert.ToInt32(result);
-            }
-
-            if (request.AssignedStaffId.HasValue)
-            {
-                var staffValid = await IsValidAssignedStaffAsync(
-                    connection,
-                    request.AssignedStaffId.Value,
-                    serviceId,
-                    organizationId,
-                    cancellationToken);
-
-                if (!staffValid)
-                {
-                    return BadRequest(new
-                    {
-                        message = "The selected employee is not an active employee assigned to this service."
-                    });
-                }
-            }
-
-            const string updateSql = """
-                UPDATE dbo.Counters
-                SET
-                    CounterName = @CounterName,
-                    CounterNumber = @CounterNumber,
-                    AssignedStaffId = @AssignedStaffId
-                WHERE CounterId = @CounterId;
-                """;
-
-            await using var command = new SqlCommand(updateSql, connection);
+            await using var command = new SqlCommand(
+                updateSql,
+                connection,
+                transaction);
 
             command.Parameters.Add(
-                "@CounterName", SqlDbType.NVarChar, 100).Value =
-                request.CounterName.Trim();
+                "@CounterName",
+                SqlDbType.NVarChar,
+                100).Value = request.CounterName.Trim();
 
             command.Parameters.Add(
-                "@CounterNumber", SqlDbType.Int).Value =
-                request.CounterNumber;
+                "@CounterNumber",
+                SqlDbType.Int).Value = request.CounterNumber;
 
             command.Parameters.Add(
-                "@AssignedStaffId", SqlDbType.Int).Value =
-                request.AssignedStaffId.HasValue
-                    ? request.AssignedStaffId.Value
-                    : DBNull.Value;
+                "@AssignedStaffId",
+                SqlDbType.Int).Value =
+                    request.AssignedStaffId.HasValue
+                        ? request.AssignedStaffId.Value
+                        : DBNull.Value;
 
             command.Parameters.Add(
-                "@CounterId", SqlDbType.Int).Value = id;
+                "@CounterId",
+                SqlDbType.Int).Value = id;
+
+            command.Parameters.Add(
+                "@OrganizationId",
+                SqlDbType.Int).Value = organizationId;
 
             await command.ExecuteNonQueryAsync(cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
 
             return Ok(new
             {
@@ -372,6 +494,8 @@ public class AdminCountersController : ControllerBase
         }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {
+            await transaction.RollbackAsync(CancellationToken.None);
+
             return Conflict(new
             {
                 message = "This counter number already exists for the service."
@@ -379,7 +503,12 @@ public class AdminCountersController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error updating counter {CounterId}.", id);
+            await transaction.RollbackAsync(CancellationToken.None);
+
+            _logger.LogError(
+                ex,
+                "Error updating counter {CounterId}.",
+                id);
 
             return StatusCode(500, new
             {
@@ -398,44 +527,153 @@ public class AdminCountersController : ControllerBase
         if (!TryGetOrganizationId(out int organizationId))
             return Forbid();
 
-        const string sql = """
-            UPDATE c
-            SET IsActive = @IsActive
-            FROM dbo.Counters c
-            INNER JOIN dbo.Services s
-                ON s.ServiceId = c.ServiceId
-            WHERE c.CounterId = @CounterId
-              AND s.OrganizationId = @OrganizationId;
-            """;
+        await using var connection =
+            _dbConnectionFactory.CreateConnection();
+
+        await connection.OpenAsync(cancellationToken);
+
+        await using var transaction =
+            (SqlTransaction)await connection.BeginTransactionAsync(
+                cancellationToken);
 
         try
         {
-            await using var connection =
-                _dbConnectionFactory.CreateConnection();
+            int branchId;
+            int serviceId;
+            int? assignedStaffId;
 
-            await connection.OpenAsync(cancellationToken);
+            const string getCounterSql = """
+                SELECT
+                    c.BranchId,
+                    c.ServiceId,
+                    c.AssignedStaffId
+                FROM dbo.Counters c WITH (UPDLOCK, HOLDLOCK)
+                INNER JOIN dbo.Services s
+                    ON s.ServiceId = c.ServiceId
+                WHERE c.CounterId = @CounterId
+                  AND s.OrganizationId = @OrganizationId;
+                """;
 
-            await using var command = new SqlCommand(sql, connection);
-
-            command.Parameters.Add(
-                "@IsActive", SqlDbType.Bit).Value = request.IsActive;
-
-            command.Parameters.Add(
-                "@CounterId", SqlDbType.Int).Value = id;
-
-            command.Parameters.Add(
-                "@OrganizationId", SqlDbType.Int).Value = organizationId;
-
-            int affectedRows =
-                await command.ExecuteNonQueryAsync(cancellationToken);
-
-            if (affectedRows == 0)
+            await using (var command = new SqlCommand(
+                getCounterSql,
+                connection,
+                transaction))
             {
-                return NotFound(new
+                command.Parameters.Add(
+                    "@CounterId",
+                    SqlDbType.Int).Value = id;
+
+                command.Parameters.Add(
+                    "@OrganizationId",
+                    SqlDbType.Int).Value = organizationId;
+
+                await using var reader =
+                    await command.ExecuteReaderAsync(cancellationToken);
+
+                if (!await reader.ReadAsync(cancellationToken))
                 {
-                    message = "Counter not found."
-                });
+                    await reader.DisposeAsync();
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return NotFound(new
+                    {
+                        message = "Counter not found."
+                    });
+                }
+
+                branchId = reader.GetInt32(
+                    reader.GetOrdinal("BranchId"));
+
+                serviceId = reader.GetInt32(
+                    reader.GetOrdinal("ServiceId"));
+
+                int staffOrdinal =
+                    reader.GetOrdinal("AssignedStaffId");
+
+                assignedStaffId = reader.IsDBNull(staffOrdinal)
+                    ? null
+                    : reader.GetInt32(staffOrdinal);
             }
+
+            // Deactivation is always allowed. Activation requires all
+            // related records to be valid and active.
+            if (request.IsActive)
+            {
+                bool branchAndServiceValid =
+                    await IsActiveBranchAndServiceAsync(
+                        connection,
+                        transaction,
+                        branchId,
+                        serviceId,
+                        organizationId,
+                        cancellationToken);
+
+                if (!branchAndServiceValid)
+                {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "The counter cannot be activated because its branch or service is inactive."
+                    });
+                }
+
+                if (assignedStaffId.HasValue)
+                {
+                    bool staffValid = await IsValidAssignedStaffAsync(
+                        connection,
+                        transaction,
+                        assignedStaffId.Value,
+                        branchId,
+                        serviceId,
+                        organizationId,
+                        cancellationToken);
+
+                    if (!staffValid)
+                    {
+                        await transaction.RollbackAsync(
+                            CancellationToken.None);
+
+                        return Conflict(new
+                        {
+                            message = "The counter cannot be activated because its assigned employee is inactive, belongs to another branch, or is not assigned to this service."
+                        });
+                    }
+                }
+            }
+
+            const string updateSql = """
+                UPDATE c
+                SET c.IsActive = @IsActive
+                FROM dbo.Counters c
+                INNER JOIN dbo.Services s
+                    ON s.ServiceId = c.ServiceId
+                WHERE c.CounterId = @CounterId
+                  AND s.OrganizationId = @OrganizationId;
+                """;
+
+            await using var updateCommand = new SqlCommand(
+                updateSql,
+                connection,
+                transaction);
+
+            updateCommand.Parameters.Add(
+                "@IsActive",
+                SqlDbType.Bit).Value = request.IsActive;
+
+            updateCommand.Parameters.Add(
+                "@CounterId",
+                SqlDbType.Int).Value = id;
+
+            updateCommand.Parameters.Add(
+                "@OrganizationId",
+                SqlDbType.Int).Value = organizationId;
+
+            await updateCommand.ExecuteNonQueryAsync(cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
 
             return Ok(new
             {
@@ -447,6 +685,8 @@ public class AdminCountersController : ControllerBase
         }
         catch (Exception ex)
         {
+            await transaction.RollbackAsync(CancellationToken.None);
+
             _logger.LogError(
                 ex,
                 "Error changing status for counter {CounterId}.",
@@ -460,6 +700,7 @@ public class AdminCountersController : ControllerBase
     }
 
     // DELETE: api/admin/counters/{id}
+    // Prefer deactivation. This endpoint is retained for compatibility.
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> DeleteCounter(
         int id,
@@ -488,12 +729,15 @@ public class AdminCountersController : ControllerBase
             await using var command = new SqlCommand(sql, connection);
 
             command.Parameters.Add(
-                "@CounterId", SqlDbType.Int).Value = id;
+                "@CounterId",
+                SqlDbType.Int).Value = id;
 
             command.Parameters.Add(
-                "@OrganizationId", SqlDbType.Int).Value = organizationId;
+                "@OrganizationId",
+                SqlDbType.Int).Value = organizationId;
 
-            var result = await command.ExecuteScalarAsync(cancellationToken);
+            var result = await command.ExecuteScalarAsync(
+                cancellationToken);
 
             if (result is null || result == DBNull.Value)
             {
@@ -512,12 +756,15 @@ public class AdminCountersController : ControllerBase
         {
             return Conflict(new
             {
-                message = "This counter cannot be deleted because it is referenced by existing tickets. Deactivate it instead."
+                message = "This counter cannot be deleted because it is referenced by existing queues or tickets. Deactivate it instead."
             });
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error deleting counter {CounterId}.", id);
+            _logger.LogError(
+                ex,
+                "Error deleting counter {CounterId}.",
+                id);
 
             return StatusCode(500, new
             {
@@ -526,65 +773,100 @@ public class AdminCountersController : ControllerBase
         }
     }
 
-    private async Task<bool> IsActiveServiceAsync(
+    // Checks that both the branch and service are active and belong
+    // to the administrator's organization.
+    private static async Task<bool> IsActiveBranchAndServiceAsync(
         SqlConnection connection,
+        SqlTransaction transaction,
+        int branchId,
         int serviceId,
         int organizationId,
         CancellationToken cancellationToken)
     {
         const string sql = """
             SELECT COUNT(1)
-            FROM dbo.Services
-            WHERE ServiceId = @ServiceId
-              AND OrganizationId = @OrganizationId
-              AND IsActive = 1;
+            FROM dbo.Branches b WITH (UPDLOCK, HOLDLOCK)
+            INNER JOIN dbo.Services s WITH (UPDLOCK, HOLDLOCK)
+                ON s.OrganizationId = b.OrganizationId
+            WHERE b.BranchId = @BranchId
+              AND b.OrganizationId = @OrganizationId
+              AND b.IsActive = 1
+              AND s.ServiceId = @ServiceId
+              AND s.IsActive = 1;
             """;
 
-        await using var command = new SqlCommand(sql, connection);
+        await using var command = new SqlCommand(
+            sql,
+            connection,
+            transaction);
 
         command.Parameters.Add(
-            "@ServiceId", SqlDbType.Int).Value = serviceId;
+            "@BranchId",
+            SqlDbType.Int).Value = branchId;
 
         command.Parameters.Add(
-            "@OrganizationId", SqlDbType.Int).Value = organizationId;
+            "@ServiceId",
+            SqlDbType.Int).Value = serviceId;
+
+        command.Parameters.Add(
+            "@OrganizationId",
+            SqlDbType.Int).Value = organizationId;
 
         return Convert.ToInt32(
             await command.ExecuteScalarAsync(cancellationToken)) > 0;
     }
 
-    private async Task<bool> IsValidAssignedStaffAsync(
+    // The EmployeeServices row is locked with UPDLOCK and HOLDLOCK.
+    // This coordinates with the employee-service removal endpoint,
+    // which must acquire the same lock before deleting the assignment.
+    private static async Task<bool> IsValidAssignedStaffAsync(
         SqlConnection connection,
+        SqlTransaction transaction,
         int employeeId,
+        int branchId,
         int serviceId,
         int organizationId,
         CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT COUNT(1)
-            FROM dbo.Users u
-            INNER JOIN dbo.EmployeeServices es
-                ON es.EmployeeUserId = u.UserId
-               AND es.OrganizationId = u.OrganizationId
-            WHERE u.UserId = @EmployeeId
-              AND u.OrganizationId = @OrganizationId
+            SELECT TOP (1) es.EmployeeUserId
+            FROM dbo.EmployeeServices es WITH (UPDLOCK, HOLDLOCK)
+            INNER JOIN dbo.Users u WITH (UPDLOCK, HOLDLOCK)
+                ON u.UserId = es.EmployeeUserId
+               AND u.OrganizationId = es.OrganizationId
+               AND u.BranchId = es.BranchId
+            WHERE es.EmployeeUserId = @EmployeeId
+              AND es.OrganizationId = @OrganizationId
+              AND es.BranchId = @BranchId
+              AND es.ServiceId = @ServiceId
               AND u.Role = 'EMPLOYEE'
-              AND u.IsActive = 1
-              AND es.ServiceId = @ServiceId;
+              AND u.IsActive = 1;
             """;
 
-        await using var command = new SqlCommand(sql, connection);
+        await using var command = new SqlCommand(
+            sql,
+            connection,
+            transaction);
 
         command.Parameters.Add(
-            "@EmployeeId", SqlDbType.Int).Value = employeeId;
+            "@EmployeeId",
+            SqlDbType.Int).Value = employeeId;
 
         command.Parameters.Add(
-            "@ServiceId", SqlDbType.Int).Value = serviceId;
+            "@OrganizationId",
+            SqlDbType.Int).Value = organizationId;
 
         command.Parameters.Add(
-            "@OrganizationId", SqlDbType.Int).Value = organizationId;
+            "@BranchId",
+            SqlDbType.Int).Value = branchId;
 
-        return Convert.ToInt32(
-            await command.ExecuteScalarAsync(cancellationToken)) > 0;
+        command.Parameters.Add(
+            "@ServiceId",
+            SqlDbType.Int).Value = serviceId;
+
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+
+        return result is not null && result != DBNull.Value;
     }
 
     private bool TryGetOrganizationId(out int organizationId)
@@ -597,8 +879,11 @@ public class AdminCountersController : ControllerBase
 
     private static CounterResponse MapCounter(SqlDataReader reader)
     {
-        int staffIdOrdinal = reader.GetOrdinal("AssignedStaffId");
-        int staffNameOrdinal = reader.GetOrdinal("AssignedStaffName");
+        int staffIdOrdinal =
+            reader.GetOrdinal("AssignedStaffId");
+
+        int staffNameOrdinal =
+            reader.GetOrdinal("AssignedStaffName");
 
         return new CounterResponse
         {
@@ -616,6 +901,12 @@ public class AdminCountersController : ControllerBase
 
             ServiceName = reader.GetString(
                 reader.GetOrdinal("ServiceName")),
+
+            BranchId = reader.GetInt32(
+                reader.GetOrdinal("BranchId")),
+
+            BranchName = reader.GetString(
+                reader.GetOrdinal("BranchName")),
 
             AssignedStaffId = reader.IsDBNull(staffIdOrdinal)
                 ? null

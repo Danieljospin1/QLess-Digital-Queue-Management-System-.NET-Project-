@@ -15,5 +15,8 @@ public class CounterRequest
     [Range(1, int.MaxValue)]
     public int ServiceId { get; set; }
 
+    [Range(1, int.MaxValue)]
+    public int BranchId { get; set; }
+
     public int? AssignedStaffId { get; set; }
 }

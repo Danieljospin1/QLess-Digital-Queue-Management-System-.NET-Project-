@@ -8,7 +8,6 @@ using QLess.Api.DTOs.Admin.EmployeeServices;
 using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -46,19 +45,28 @@ public class AdminEmployeeServicesController : ControllerBase
                 u.Email AS EmployeeEmail,
                 es.ServiceId,
                 s.ServiceName,
+                es.BranchId,
+                b.BranchName,
                 es.AssignedByUserId,
                 es.AssignedAt
             FROM dbo.EmployeeServices es
             INNER JOIN dbo.Users u
                 ON u.UserId = es.EmployeeUserId
+               AND u.OrganizationId = es.OrganizationId
             INNER JOIN dbo.Services s
                 ON s.ServiceId = es.ServiceId
+               AND s.OrganizationId = es.OrganizationId
+            INNER JOIN dbo.Branches b
+                ON b.BranchId = es.BranchId
+               AND b.OrganizationId = es.OrganizationId
             WHERE es.OrganizationId = @OrganizationId
             ORDER BY es.AssignedAt DESC;
             """;
 
         try
         {
+            var assignments = new List<object>();
+
             await using var connection =
                 _dbConnectionFactory.CreateConnection();
 
@@ -68,8 +76,6 @@ public class AdminEmployeeServicesController : ControllerBase
 
             command.Parameters.Add(
                 "@OrganizationId", SqlDbType.Int).Value = organizationId;
-
-            var assignments = new List<object>();
 
             await using var reader =
                 await command.ExecuteReaderAsync(cancellationToken);
@@ -96,6 +102,12 @@ public class AdminEmployeeServicesController : ControllerBase
                     serviceName = reader.GetString(
                         reader.GetOrdinal("ServiceName")),
 
+                    branchId = reader.GetInt32(
+                        reader.GetOrdinal("BranchId")),
+
+                    branchName = reader.GetString(
+                        reader.GetOrdinal("BranchName")),
+
                     assignedByUserId = reader.GetInt32(
                         reader.GetOrdinal("AssignedByUserId")),
 
@@ -108,7 +120,9 @@ public class AdminEmployeeServicesController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error retrieving employee-service assignments.");
+            _logger.LogError(
+                ex,
+                "Error retrieving employee-service assignments.");
 
             return StatusCode(500, new
             {
@@ -142,10 +156,16 @@ public class AdminEmployeeServicesController : ControllerBase
                 s.Description,
                 s.EstimatedDuration,
                 s.IsActive,
+                es.BranchId,
+                b.BranchName,
                 es.AssignedAt
             FROM dbo.EmployeeServices es
             INNER JOIN dbo.Services s
                 ON s.ServiceId = es.ServiceId
+               AND s.OrganizationId = es.OrganizationId
+            INNER JOIN dbo.Branches b
+                ON b.BranchId = es.BranchId
+               AND b.OrganizationId = es.OrganizationId
             WHERE es.EmployeeUserId = @EmployeeUserId
               AND es.OrganizationId = @OrganizationId
             ORDER BY s.ServiceName;
@@ -168,7 +188,8 @@ public class AdminEmployeeServicesController : ControllerBase
                     "@OrganizationId", SqlDbType.Int).Value = organizationId;
 
                 var exists = Convert.ToInt32(
-                    await employeeCommand.ExecuteScalarAsync(cancellationToken));
+                    await employeeCommand.ExecuteScalarAsync(
+                        cancellationToken));
 
                 if (exists == 0)
                 {
@@ -179,7 +200,8 @@ public class AdminEmployeeServicesController : ControllerBase
                 }
             }
 
-            await using var command = new SqlCommand(servicesSql, connection);
+            await using var command =
+                new SqlCommand(servicesSql, connection);
 
             command.Parameters.Add(
                 "@EmployeeUserId", SqlDbType.Int).Value = employeeId;
@@ -217,6 +239,12 @@ public class AdminEmployeeServicesController : ControllerBase
                     isActive = reader.GetBoolean(
                         reader.GetOrdinal("IsActive")),
 
+                    branchId = reader.GetInt32(
+                        reader.GetOrdinal("BranchId")),
+
+                    branchName = reader.GetString(
+                        reader.GetOrdinal("BranchName")),
+
                     assignedAt = reader.GetDateTime(
                         reader.GetOrdinal("AssignedAt"))
                 });
@@ -252,47 +280,6 @@ public class AdminEmployeeServicesController : ControllerBase
             return Forbid();
         }
 
-        // The INSERT only succeeds when all three records are valid:
-        // active employee, active service, and active admin in this organization.
-        const string insertSql = """
-            INSERT INTO dbo.EmployeeServices
-                (EmployeeUserId, ServiceId, OrganizationId, AssignedByUserId)
-            OUTPUT
-                INSERTED.EmployeeServiceId,
-                INSERTED.AssignedAt
-            SELECT
-                @EmployeeUserId,
-                @ServiceId,
-                @OrganizationId,
-                @AssignedByUserId
-            WHERE EXISTS
-            (
-                SELECT 1
-                FROM dbo.Users
-                WHERE UserId = @EmployeeUserId
-                  AND OrganizationId = @OrganizationId
-                  AND Role = 'EMPLOYEE'
-                  AND IsActive = 1
-            )
-            AND EXISTS
-            (
-                SELECT 1
-                FROM dbo.Services
-                WHERE ServiceId = @ServiceId
-                  AND OrganizationId = @OrganizationId
-                  AND IsActive = 1
-            )
-            AND EXISTS
-            (
-                SELECT 1
-                FROM dbo.Users
-                WHERE UserId = @AssignedByUserId
-                  AND OrganizationId = @OrganizationId
-                  AND Role = 'ADMIN'
-                  AND IsActive = 1
-            );
-            """;
-
         const string validationSql = """
             SELECT
                 CASE
@@ -318,10 +305,23 @@ public class AdminEmployeeServicesController : ControllerBase
                     WHEN NOT EXISTS
                     (
                         SELECT 1
+                        FROM dbo.Users u
+                        INNER JOIN dbo.Branches b
+                            ON b.BranchId = u.BranchId
+                           AND b.OrganizationId = u.OrganizationId
+                        WHERE u.UserId = @EmployeeUserId
+                          AND u.OrganizationId = @OrganizationId
+                          AND u.Role = 'EMPLOYEE'
+                          AND b.IsActive = 1
+                    ) THEN 3
+
+                    WHEN NOT EXISTS
+                    (
+                        SELECT 1
                         FROM dbo.Services
                         WHERE ServiceId = @ServiceId
                           AND OrganizationId = @OrganizationId
-                    ) THEN 3
+                    ) THEN 4
 
                     WHEN EXISTS
                     (
@@ -330,7 +330,7 @@ public class AdminEmployeeServicesController : ControllerBase
                         WHERE ServiceId = @ServiceId
                           AND OrganizationId = @OrganizationId
                           AND IsActive = 0
-                    ) THEN 4
+                    ) THEN 5
 
                     WHEN NOT EXISTS
                     (
@@ -340,10 +340,49 @@ public class AdminEmployeeServicesController : ControllerBase
                           AND OrganizationId = @OrganizationId
                           AND Role = 'ADMIN'
                           AND IsActive = 1
-                    ) THEN 5
+                    ) THEN 6
 
                     ELSE 0
                 END;
+            """;
+
+        const string insertSql = """
+            INSERT INTO dbo.EmployeeServices
+            (
+                EmployeeUserId,
+                ServiceId,
+                OrganizationId,
+                BranchId,
+                AssignedByUserId
+            )
+            OUTPUT
+                INSERTED.EmployeeServiceId,
+                INSERTED.BranchId,
+                INSERTED.AssignedAt
+            SELECT
+                e.UserId,
+                s.ServiceId,
+                e.OrganizationId,
+                e.BranchId,
+                @AssignedByUserId
+            FROM dbo.Users e
+            INNER JOIN dbo.Branches b
+                ON b.BranchId = e.BranchId
+               AND b.OrganizationId = e.OrganizationId
+            INNER JOIN dbo.Services s
+                ON s.ServiceId = @ServiceId
+               AND s.OrganizationId = e.OrganizationId
+            INNER JOIN dbo.Users a
+                ON a.UserId = @AssignedByUserId
+               AND a.OrganizationId = e.OrganizationId
+            WHERE e.UserId = @EmployeeUserId
+              AND e.OrganizationId = @OrganizationId
+              AND e.Role = 'EMPLOYEE'
+              AND e.IsActive = 1
+              AND b.IsActive = 1
+              AND s.IsActive = 1
+              AND a.Role = 'ADMIN'
+              AND a.IsActive = 1;
             """;
 
         try
@@ -353,40 +392,15 @@ public class AdminEmployeeServicesController : ControllerBase
 
             await connection.OpenAsync(cancellationToken);
 
-            await using var command = new SqlCommand(insertSql, connection);
-
-            command.Parameters.Add(
-                "@EmployeeUserId", SqlDbType.Int).Value = employeeId;
-
-            command.Parameters.Add(
-                "@ServiceId", SqlDbType.Int).Value = request.ServiceId;
-
-            command.Parameters.Add(
-                "@OrganizationId", SqlDbType.Int).Value = organizationId;
-
-            command.Parameters.Add(
-                "@AssignedByUserId", SqlDbType.Int).Value = adminUserId;
-
-            int employeeServiceId;
-            DateTime assignedAt;
+            await using var transaction =
+                (SqlTransaction)await connection.BeginTransactionAsync(
+                    cancellationToken);
 
             try
             {
-                await using var reader =
-                    await command.ExecuteReaderAsync(cancellationToken);
-
-                if (await reader.ReadAsync(cancellationToken))
+                await using (var validationCommand =
+                    new SqlCommand(validationSql, connection, transaction))
                 {
-                    employeeServiceId = reader.GetInt32(0);
-                    assignedAt = reader.GetDateTime(1);
-                }
-                else
-                {
-                    await reader.CloseAsync();
-
-                    await using var validationCommand =
-                        new SqlCommand(validationSql, connection);
-
                     validationCommand.Parameters.Add(
                         "@EmployeeUserId", SqlDbType.Int).Value = employeeId;
 
@@ -403,34 +417,107 @@ public class AdminEmployeeServicesController : ControllerBase
                         await validationCommand.ExecuteScalarAsync(
                             cancellationToken));
 
-                    return validationResult switch
+                    if (validationResult != 0)
                     {
-                        1 => NotFound(new { message = "Employee not found in your organization." }),
-                        2 => Conflict(new { message = "This employee is inactive." }),
-                        3 => NotFound(new { message = "Service not found in your organization." }),
-                        4 => Conflict(new { message = "This service is inactive." }),
-                        _ => Forbid()
-                    };
-                }
-            }
-            catch (SqlException ex) when (ex.Number is 2601 or 2627)
-            {
-                return Conflict(new
-                {
-                    message = "This service is already assigned to this employee."
-                });
-            }
+                        await transaction.RollbackAsync(CancellationToken.None);
 
-            return Created(
-                $"/api/admin/employees/{employeeId}/services",
-                new
+                        return validationResult switch
+                        {
+                            1 => NotFound(new
+                            {
+                                message = "Employee not found in your organization."
+                            }),
+
+                            2 => Conflict(new
+                            {
+                                message = "This employee is inactive."
+                            }),
+
+                            3 => Conflict(new
+                            {
+                                message = "The employee's branch is inactive or unavailable."
+                            }),
+
+                            4 => NotFound(new
+                            {
+                                message = "Service not found in your organization."
+                            }),
+
+                            5 => Conflict(new
+                            {
+                                message = "This service is inactive."
+                            }),
+
+                            _ => Forbid()
+                        };
+                    }
+                }
+
+                int employeeServiceId;
+                int branchId;
+                DateTime assignedAt;
+
+                await using (var command =
+                    new SqlCommand(insertSql, connection, transaction))
                 {
-                    employeeServiceId,
-                    employeeUserId = employeeId,
-                    serviceId = request.ServiceId,
-                    assignedAt,
-                    message = "Service assigned to employee successfully."
-                });
+                    command.Parameters.Add(
+                        "@EmployeeUserId", SqlDbType.Int).Value = employeeId;
+
+                    command.Parameters.Add(
+                        "@ServiceId", SqlDbType.Int).Value = request.ServiceId;
+
+                    command.Parameters.Add(
+                        "@OrganizationId", SqlDbType.Int).Value = organizationId;
+
+                    command.Parameters.Add(
+                        "@AssignedByUserId", SqlDbType.Int).Value = adminUserId;
+
+                    await using var reader =
+                        await command.ExecuteReaderAsync(cancellationToken);
+
+                    if (!await reader.ReadAsync(cancellationToken))
+                    {
+                        await reader.CloseAsync();
+
+                        await transaction.RollbackAsync(CancellationToken.None);
+
+                        return Conflict(new
+                        {
+                            message = "The employee, service, or branch changed during assignment. Please retry."
+                        });
+                    }
+
+                    employeeServiceId = reader.GetInt32(0);
+                    branchId = reader.GetInt32(1);
+                    assignedAt = reader.GetDateTime(2);
+                }
+
+                await transaction.CommitAsync(cancellationToken);
+
+                return Created(
+                    $"/api/admin/employees/{employeeId}/services",
+                    new
+                    {
+                        employeeServiceId,
+                        employeeUserId = employeeId,
+                        serviceId = request.ServiceId,
+                        branchId,
+                        assignedAt,
+                        message = "Service assigned to employee successfully."
+                    });
+            }
+            catch
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        {
+            return Conflict(new
+            {
+                message = "This service is already assigned to this employee."
+            });
         }
         catch (Exception ex)
         {
@@ -457,13 +544,6 @@ public class AdminEmployeeServicesController : ControllerBase
         if (!TryGetAdminContext(out int organizationId, out _))
             return Forbid();
 
-        const string sql = """
-            DELETE FROM dbo.EmployeeServices
-            WHERE EmployeeUserId = @EmployeeUserId
-              AND ServiceId = @ServiceId
-              AND OrganizationId = @OrganizationId;
-            """;
-
         try
         {
             await using var connection =
@@ -471,32 +551,117 @@ public class AdminEmployeeServicesController : ControllerBase
 
             await connection.OpenAsync(cancellationToken);
 
-            await using var command = new SqlCommand(sql, connection);
+            await using var transaction =
+                (SqlTransaction)await connection.BeginTransactionAsync(
+                    cancellationToken);
 
-            command.Parameters.Add(
-                "@EmployeeUserId", SqlDbType.Int).Value = employeeId;
-
-            command.Parameters.Add(
-                "@ServiceId", SqlDbType.Int).Value = serviceId;
-
-            command.Parameters.Add(
-                "@OrganizationId", SqlDbType.Int).Value = organizationId;
-
-            int affectedRows =
-                await command.ExecuteNonQueryAsync(cancellationToken);
-
-            if (affectedRows == 0)
+            try
             {
-                return NotFound(new
+                // Lock the assignment while checking counter references.
+                const string assignmentSql = """
+                    SELECT EmployeeServiceId
+                    FROM dbo.EmployeeServices WITH (UPDLOCK, HOLDLOCK)
+                    WHERE EmployeeUserId = @EmployeeUserId
+                      AND ServiceId = @ServiceId
+                      AND OrganizationId = @OrganizationId;
+                    """;
+
+                int? employeeServiceId = null;
+
+                await using (var command =
+                    new SqlCommand(assignmentSql, connection, transaction))
                 {
-                    message = "Employee-service assignment not found."
+                    command.Parameters.Add(
+                        "@EmployeeUserId", SqlDbType.Int).Value = employeeId;
+
+                    command.Parameters.Add(
+                        "@ServiceId", SqlDbType.Int).Value = serviceId;
+
+                    command.Parameters.Add(
+                        "@OrganizationId", SqlDbType.Int).Value = organizationId;
+
+                    var result = await command.ExecuteScalarAsync(
+                        cancellationToken);
+
+                    if (result != null)
+                        employeeServiceId = Convert.ToInt32(result);
+                }
+
+                if (employeeServiceId == null)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+
+                    return NotFound(new
+                    {
+                        message = "Employee-service assignment not found."
+                    });
+                }
+
+                // Do not remove a service assignment while a counter
+                // still references this employee for that service.
+                const string counterSql = """
+                    SELECT COUNT(1)
+                    FROM dbo.Counters WITH (UPDLOCK, HOLDLOCK)
+                    WHERE AssignedStaffId = @EmployeeUserId
+                      AND ServiceId = @ServiceId;
+                    """;
+
+                int assignedCounterCount;
+
+                await using (var command =
+                    new SqlCommand(counterSql, connection, transaction))
+                {
+                    command.Parameters.Add(
+                        "@EmployeeUserId", SqlDbType.Int).Value = employeeId;
+
+                    command.Parameters.Add(
+                        "@ServiceId", SqlDbType.Int).Value = serviceId;
+
+                    assignedCounterCount = Convert.ToInt32(
+                        await command.ExecuteScalarAsync(cancellationToken));
+                }
+
+                if (assignedCounterCount > 0)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "This employee is still assigned to one or more counters offering this service. Reassign or unassign those counters before removing the service."
+                    });
+                }
+
+                const string deleteSql = """
+                    DELETE FROM dbo.EmployeeServices
+                    WHERE EmployeeServiceId = @EmployeeServiceId
+                      AND OrganizationId = @OrganizationId;
+                    """;
+
+                await using (var command =
+                    new SqlCommand(deleteSql, connection, transaction))
+                {
+                    command.Parameters.Add(
+                        "@EmployeeServiceId", SqlDbType.Int).Value =
+                            employeeServiceId.Value;
+
+                    command.Parameters.Add(
+                        "@OrganizationId", SqlDbType.Int).Value = organizationId;
+
+                    await command.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                await transaction.CommitAsync(cancellationToken);
+
+                return Ok(new
+                {
+                    message = "Service assignment removed successfully."
                 });
             }
-
-            return Ok(new
+            catch
             {
-                message = "Service assignment removed successfully."
-            });
+                await transaction.RollbackAsync(CancellationToken.None);
+                throw;
+            }
         }
         catch (Exception ex)
         {

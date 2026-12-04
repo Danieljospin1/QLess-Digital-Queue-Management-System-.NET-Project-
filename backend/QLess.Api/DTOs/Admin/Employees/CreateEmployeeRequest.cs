@@ -20,4 +20,8 @@ public class CreateEmployeeRequest
     [Required]
     [StringLength(100, MinimumLength = 8)]
     public string TemporaryPassword { get; set; } = string.Empty;
+
+    [Required]
+    [Range(1, int.MaxValue)]
+    public int BranchId { get; set; }
 }

@@ -1,5 +1,4 @@
 
-
 using BCrypt.Net;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -42,6 +41,7 @@ public class AdminEmployeesController : ControllerBase
     }
 
     // POST: api/admin/employees
+
     [HttpPost]
     public async Task<IActionResult> CreateEmployee(
         [FromBody] CreateEmployeeRequest request,
@@ -58,98 +58,108 @@ public class AdminEmployeesController : ControllerBase
         var email = request.Email.Trim().ToLowerInvariant();
 
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(
-    request.TemporaryPassword,
-    workFactor: 12
-);
+            request.TemporaryPassword,
+            workFactor: 12
+        );
 
         var enrollmentToken = MfaEnrollmentTokenService.GenerateToken();
 
         try
         {
-            await using var connection =
-                _connectionFactory.CreateConnection();
-
+            await using var connection = _connectionFactory.CreateConnection();
             await connection.OpenAsync(cancellationToken);
 
             await using var transaction =
                 (SqlTransaction)await connection.BeginTransactionAsync(
-                    cancellationToken
-                );
+                    cancellationToken);
 
             try
             {
+                // Lock the branch row while validating it and creating the employee.
+                const string branchSql = """
+                SELECT BranchId
+                FROM dbo.Branches WITH (UPDLOCK, HOLDLOCK)
+                WHERE BranchId = @BranchId
+                  AND OrganizationId = @OrganizationId
+                  AND IsActive = 1;
+                """;
+
+                await using (var command = new SqlCommand(
+                    branchSql, connection, transaction))
+                {
+                    command.Parameters.AddWithValue("@BranchId", request.BranchId);
+                    command.Parameters.AddWithValue("@OrganizationId", organizationId);
+
+                    var branchResult = await command.ExecuteScalarAsync(
+                        cancellationToken);
+
+                    if (branchResult == null)
+                    {
+                        await transaction.RollbackAsync(CancellationToken.None);
+
+                        return BadRequest(new
+                        {
+                            message = "The selected branch does not exist, does not belong to your organization, or is inactive."
+                        });
+                    }
+                }
+
                 const string insertEmployeeSql = """
-                    
-                    INSERT INTO dbo.Users
-                    (
-                        FullName,
-                        Email,
-                        PhoneNumber,
-                        PasswordHash,
-                        Role,
-                        OrganizationId,
-                        MustChangePassword
-                    )
-                    OUTPUT INSERTED.UserId
-                    VALUES
-                    (
-                        @FullName,
-                        @Email,
-                        @PhoneNumber,
-                        @PasswordHash,
-                        'EMPLOYEE',
-                        @OrganizationId,
-                        1
-                    );
-                    
-                    """;
+                INSERT INTO dbo.Users
+                (
+                    FullName,
+                    Email,
+                    PhoneNumber,
+                    PasswordHash,
+                    Role,
+                    OrganizationId,
+                    BranchId,
+                    MustChangePassword
+                )
+                OUTPUT INSERTED.UserId
+                VALUES
+                (
+                    @FullName,
+                    @Email,
+                    @PhoneNumber,
+                    @PasswordHash,
+                    'EMPLOYEE',
+                    @OrganizationId,
+                    @BranchId,
+                    1
+                );
+                """;
 
                 int employeeId;
 
                 await using (var command = new SqlCommand(
-                    insertEmployeeSql,
-                    connection,
-                    transaction))
+                    insertEmployeeSql, connection, transaction))
                 {
                     command.Parameters.AddWithValue(
-                        "@FullName",
-                        request.FullName.Trim()
-                    );
+                        "@FullName", request.FullName.Trim());
 
-                    command.Parameters.AddWithValue(
-                        "@Email",
-                        email
-                    );
+                    command.Parameters.AddWithValue("@Email", email);
 
                     command.Parameters.AddWithValue(
                         "@PhoneNumber",
-                        (object?)request.PhoneNumber?.Trim()
-                            ?? DBNull.Value
-                    );
+                        (object?)request.PhoneNumber?.Trim() ?? DBNull.Value);
 
-                    command.Parameters.AddWithValue(
-                        "@PasswordHash",
-                        passwordHash
-                    );
-
-                    command.Parameters.AddWithValue(
-                        "@OrganizationId",
-                        organizationId
-                    );
+                    command.Parameters.AddWithValue("@PasswordHash", passwordHash);
+                    command.Parameters.AddWithValue("@OrganizationId", organizationId);
+                    command.Parameters.AddWithValue("@BranchId", request.BranchId);
 
                     employeeId = (int)(await command.ExecuteScalarAsync(
-                        cancellationToken
-                    ))!;
+                        cancellationToken))!;
                 }
 
                 await _enrollmentTokenService.CreateSessionAsync(
-     connection,
-     transaction,
-     employeeId,
-     enrollmentToken,
-     cancellationToken,
-     expirationMinutes: 1440
- );
+                    connection,
+                    transaction,
+                    employeeId,
+                    enrollmentToken,
+                    cancellationToken,
+                    expirationMinutes: 1440
+                );
 
                 await transaction.CommitAsync(cancellationToken);
 
@@ -160,6 +170,7 @@ public class AdminEmployeesController : ControllerBase
                         UserId = employeeId,
                         FullName = request.FullName.Trim(),
                         Email = email,
+                        BranchId = request.BranchId,
                         EnrollmentToken = enrollmentToken,
                         EnrollmentExpiresAt = DateTime.UtcNow.AddHours(24)
                     }
@@ -167,7 +178,7 @@ public class AdminEmployeesController : ControllerBase
             }
             catch
             {
-                await transaction.RollbackAsync(cancellationToken);
+                await transaction.RollbackAsync(CancellationToken.None);
                 throw;
             }
         }
@@ -193,7 +204,9 @@ public class AdminEmployeesController : ControllerBase
         }
     }
 
+
     // GET: api/admin/employees
+
     [HttpGet]
     public async Task<IActionResult> GetEmployees(
         CancellationToken cancellationToken)
@@ -207,37 +220,36 @@ public class AdminEmployeesController : ControllerBase
         }
 
         const string sql = """
-            SELECT
-                UserId,
-                FullName,
-                Email,
-                PhoneNumber,
-                IsActive,
-                MfaEnabled,
-                CreatedAt
-            FROM dbo.Users
-            WHERE OrganizationId = @OrganizationId
-              AND Role = 'EMPLOYEE'
-            ORDER BY CreatedAt DESC;
-            """;
+        SELECT
+            u.UserId,
+            u.FullName,
+            u.Email,
+            u.PhoneNumber,
+            u.IsActive,
+            u.MfaEnabled,
+            u.CreatedAt,
+            u.BranchId,
+            b.BranchName
+        FROM dbo.Users u
+        INNER JOIN dbo.Branches b
+            ON b.BranchId = u.BranchId
+           AND b.OrganizationId = u.OrganizationId
+        WHERE u.OrganizationId = @OrganizationId
+          AND u.Role = 'EMPLOYEE'
+        ORDER BY u.CreatedAt DESC;
+        """;
 
         var employees = new List<EmployeeResponse>();
 
-        await using var connection =
-            _connectionFactory.CreateConnection();
-
+        await using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
 
         await using var command = new SqlCommand(sql, connection);
 
-        command.Parameters.AddWithValue(
-            "@OrganizationId",
-            organizationId
-        );
+        command.Parameters.AddWithValue("@OrganizationId", organizationId);
 
         await using var reader = await command.ExecuteReaderAsync(
-            cancellationToken
-        );
+            cancellationToken);
 
         while (await reader.ReadAsync(cancellationToken))
         {
@@ -251,12 +263,15 @@ public class AdminEmployeesController : ControllerBase
                     : reader.GetString(3),
                 IsActive = reader.GetBoolean(4),
                 MfaEnabled = reader.GetBoolean(5),
-                CreatedAt = reader.GetDateTime(6)
+                CreatedAt = reader.GetDateTime(6),
+                BranchId = reader.GetInt32(7),
+                BranchName = reader.GetString(8)
             });
         }
 
         return Ok(employees);
     }
+
 
 
     // PUT: api/admin/employees/{employeeId}
@@ -348,6 +363,7 @@ public class AdminEmployeesController : ControllerBase
     }
 
 
+
     // PATCH: api/admin/employees/{employeeId}/deactivate
     [HttpPatch("{employeeId:int}/deactivate")]
     public async Task<IActionResult> DeactivateEmployee(
@@ -362,53 +378,151 @@ public class AdminEmployeesController : ControllerBase
             });
         }
 
-        const string sql = """
-        UPDATE dbo.Users
-        SET IsActive = 0
-        WHERE UserId = @EmployeeId
-          AND OrganizationId = @OrganizationId
-          AND Role = 'EMPLOYEE'
-          AND IsActive = 1;
+        await using var connection =
+            _connectionFactory.CreateConnection();
 
-        SELECT @@ROWCOUNT;
-        """;
+        await connection.OpenAsync(cancellationToken);
+
+        await using var transaction =
+            (SqlTransaction)await connection.BeginTransactionAsync(
+                cancellationToken);
 
         try
         {
-            await using var connection =
-                _connectionFactory.CreateConnection();
+            // Lock the employee row before checking their counters.
+            const string employeeSql = """
+            SELECT UserId
+            FROM dbo.Users WITH (UPDLOCK, HOLDLOCK)
+            WHERE UserId = @EmployeeId
+              AND OrganizationId = @OrganizationId
+              AND Role = 'EMPLOYEE'
+              AND IsActive = 1;
+            """;
 
-            await connection.OpenAsync(cancellationToken);
-
-            await using var command = new SqlCommand(sql, connection);
-
-            command.Parameters.AddWithValue("@EmployeeId", employeeId);
-            command.Parameters.AddWithValue("@OrganizationId", organizationId);
-
-            int rowsAffected = (int)await command.ExecuteScalarAsync(
-                cancellationToken
-            )!;
-
-            if (rowsAffected == 0)
+            await using (var command = new SqlCommand(
+                employeeSql,
+                connection,
+                transaction))
             {
-                return NotFound(new
+                command.Parameters.Add(
+                    "@EmployeeId",
+                    System.Data.SqlDbType.Int).Value = employeeId;
+
+                command.Parameters.Add(
+                    "@OrganizationId",
+                    System.Data.SqlDbType.Int).Value = organizationId;
+
+                var result = await command.ExecuteScalarAsync(
+                    cancellationToken);
+
+                if (result == null || result == DBNull.Value)
                 {
-                    message = "Active employee not found in your organization."
-                });
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return NotFound(new
+                    {
+                        message = "Active employee not found in your organization."
+                    });
+                }
             }
+
+            // An employee cannot be deactivated while one of their
+            // assigned counters still has an open or paused queue.
+            const string activeQueueSql = """
+            SELECT COUNT(1)
+            FROM dbo.Counters c WITH (UPDLOCK, HOLDLOCK)
+            INNER JOIN dbo.Queues q
+                ON q.CounterId = c.CounterId
+            WHERE c.AssignedStaffId = @EmployeeId
+              AND q.QueueStatus IN ('OPEN', 'PAUSED');
+            """;
+
+            await using (var command = new SqlCommand(
+                activeQueueSql,
+                connection,
+                transaction))
+            {
+                command.Parameters.Add(
+                    "@EmployeeId",
+                    System.Data.SqlDbType.Int).Value = employeeId;
+
+                int activeQueueCount = Convert.ToInt32(
+                    await command.ExecuteScalarAsync(cancellationToken));
+
+                if (activeQueueCount > 0)
+                {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "This employee cannot be deactivated while an assigned counter has an open or paused queue. End the queue first."
+                    });
+                }
+            }
+
+            // Deactivate the employee.
+            const string deactivateSql = """
+            UPDATE dbo.Users
+            SET IsActive = 0
+            WHERE UserId = @EmployeeId
+              AND OrganizationId = @OrganizationId
+              AND Role = 'EMPLOYEE'
+              AND IsActive = 1;
+            """;
+
+            await using (var command = new SqlCommand(
+                deactivateSql,
+                connection,
+                transaction))
+            {
+                command.Parameters.Add(
+                    "@EmployeeId",
+                    System.Data.SqlDbType.Int).Value = employeeId;
+
+                command.Parameters.Add(
+                    "@OrganizationId",
+                    System.Data.SqlDbType.Int).Value = organizationId;
+
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            // Release all counters assigned to this employee.
+            // The counters themselves remain active.
+            const string unassignCountersSql = """
+            UPDATE dbo.Counters
+            SET AssignedStaffId = NULL
+            WHERE AssignedStaffId = @EmployeeId;
+            """;
+
+            await using (var command = new SqlCommand(
+                unassignCountersSql,
+                connection,
+                transaction))
+            {
+                command.Parameters.Add(
+                    "@EmployeeId",
+                    System.Data.SqlDbType.Int).Value = employeeId;
+
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
 
             return Ok(new
             {
-                message = "Employee deactivated successfully."
+                message = "Employee deactivated successfully. Their counter assignments have been released."
             });
         }
         catch (Exception ex)
         {
+            await transaction.RollbackAsync(CancellationToken.None);
+
             _logger.LogError(
                 ex,
                 "Failed to deactivate employee {EmployeeId}",
-                employeeId
-            );
+                employeeId);
 
             return StatusCode(500, new
             {
@@ -416,6 +530,7 @@ public class AdminEmployeesController : ControllerBase
             });
         }
     }
+
 
 
     // PATCH: api/admin/employees/{employeeId}/activate
@@ -433,12 +548,17 @@ public class AdminEmployeesController : ControllerBase
         }
 
         const string sql = """
-        UPDATE dbo.Users
-        SET IsActive = 1
-        WHERE UserId = @EmployeeId
-          AND OrganizationId = @OrganizationId
-          AND Role = 'EMPLOYEE'
-          AND IsActive = 0;
+        UPDATE u
+        SET u.IsActive = 1
+        FROM dbo.Users u
+        INNER JOIN dbo.Branches b
+            ON b.BranchId = u.BranchId
+           AND b.OrganizationId = u.OrganizationId
+        WHERE u.UserId = @EmployeeId
+          AND u.OrganizationId = @OrganizationId
+          AND u.Role = 'EMPLOYEE'
+          AND u.IsActive = 0
+          AND b.IsActive = 1;
 
         SELECT @@ROWCOUNT;
         """;

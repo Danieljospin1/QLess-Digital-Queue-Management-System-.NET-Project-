@@ -13,4 +13,6 @@ public class CreateEmployeeResponse
     public string EnrollmentToken { get; set; } = string.Empty;
 
     public DateTime EnrollmentExpiresAt { get; set; }
+
+    public int BranchId { get; set; }
 }
