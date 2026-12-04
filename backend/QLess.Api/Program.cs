@@ -1,36 +1,55 @@
+
 using DotNetEnv;
 using QLess.Api.Data;
 using Microsoft.AspNetCore.DataProtection;
 using QLess.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
 using Microsoft.OpenApi;
+using System.Text;
 
-
-// Find .env by searching the current directory and its parents.
-// This works whether dotnet run is executed from the repository
-// root or from the API project directory.
-var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
-
-while (directory != null &&
-       !File.Exists(Path.Combine(directory.FullName, ".env")))
-{
-    directory = directory.Parent;
-}
-
-if (directory != null)
-{
-    Env.Load(Path.Combine(directory.FullName, ".env"));
-}
+// --------------------------------------------------
+// 1. Create the application builder
+// --------------------------------------------------
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Register application services
+// --------------------------------------------------
+// 2. Load .env only outside automated testing
+// --------------------------------------------------
+
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    // Search the current directory and its parents
+    // to find the root .env file.
+
+    var directory = new DirectoryInfo(
+        Directory.GetCurrentDirectory());
+
+    while (directory != null &&
+           !File.Exists(Path.Combine(directory.FullName, ".env")))
+    {
+        directory = directory.Parent;
+    }
+
+    if (directory != null)
+    {
+        Env.Load(Path.Combine(directory.FullName, ".env"));
+
+        // Make loaded environment variables available
+        // through IConfiguration.
+        builder.Configuration.AddEnvironmentVariables();
+    }
+}
+
+// --------------------------------------------------
+// 3. Register application services
+// --------------------------------------------------
+
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 
-
+// Swagger configuration
 builder.Services.AddSwaggerGen(options =>
 {
     options.AddSecurityDefinition("Bearer",
@@ -51,13 +70,17 @@ builder.Services.AddSwaggerGen(options =>
         });
 });
 
-
-// Register database connection factory
+// Database connection factory
 builder.Services.AddSingleton<DbConnectionFactory>();
+
+// Application services
 builder.Services.AddScoped<MfaEnrollmentTokenService>();
 builder.Services.AddScoped<JwtTokenService>();
 
-// CORS configuration
+// --------------------------------------------------
+// 4. CORS configuration
+// --------------------------------------------------
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("ReactFrontend", policy =>
@@ -69,27 +92,44 @@ builder.Services.AddCors(options =>
     });
 });
 
-//  Persist the ASP.NET Data Protection keys
+// --------------------------------------------------
+// 5. Data Protection configuration
+// --------------------------------------------------
 
-var keyDirectory = Path.Combine(
-    builder.Environment.ContentRootPath,
-    ".keys");
-
-Directory.CreateDirectory(keyDirectory);
-
-builder.Services
+var dataProtection = builder.Services
     .AddDataProtection()
-    .SetApplicationName("QLess")
-    .PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+    .SetApplicationName("QLess");
+
+// During testing, use temporary key storage.
+// Outside testing, persist keys in the .keys folder.
+
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    var keyDirectory = Path.Combine(
+        builder.Environment.ContentRootPath,
+        ".keys");
+
+    Directory.CreateDirectory(keyDirectory);
+
+    dataProtection.PersistKeysToFileSystem(
+        new DirectoryInfo(keyDirectory));
+}
+
+// --------------------------------------------------
+// 6. JWT configuration
+// --------------------------------------------------
 
 var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("JWT signing key is not configured.");
+    ?? throw new InvalidOperationException(
+        "JWT signing key is not configured.");
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"]
-    ?? throw new InvalidOperationException("JWT issuer is not configured.");
+    ?? throw new InvalidOperationException(
+        "JWT issuer is not configured.");
 
 var jwtAudience = builder.Configuration["Jwt:Audience"]
-    ?? throw new InvalidOperationException("JWT audience is not configured.");
+    ?? throw new InvalidOperationException(
+        "JWT audience is not configured.");
 
 var jwtKeyBytes = Convert.FromBase64String(jwtKey);
 
@@ -105,33 +145,43 @@ builder.Services
     {
         options.MapInboundClaims = false;
 
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidIssuer = jwtIssuer,
-
-            ValidateAudience = true,
-            ValidAudience = jwtAudience,
-
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30),
-
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes),
-
-            ValidAlgorithms = new[]
+        options.TokenValidationParameters =
+            new TokenValidationParameters
             {
-                SecurityAlgorithms.HmacSha256
-            },
+                ValidateIssuer = true,
+                ValidIssuer = jwtIssuer,
 
-            RoleClaimType = "role",
-            NameClaimType = "name"
-        };
+                ValidateAudience = true,
+                ValidAudience = jwtAudience,
+
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.FromSeconds(30),
+
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey =
+                    new SymmetricSecurityKey(jwtKeyBytes),
+
+                ValidAlgorithms = new[]
+                {
+                    SecurityAlgorithms.HmacSha256
+                },
+
+                RoleClaimType = "role",
+                NameClaimType = "name"
+            };
     });
 
 builder.Services.AddAuthorization();
 
+// --------------------------------------------------
+// 7. Build the application
+// --------------------------------------------------
+
 var app = builder.Build();
+
+// --------------------------------------------------
+// 8. Middleware configuration
+// --------------------------------------------------
 
 if (app.Environment.IsDevelopment())
 {
@@ -146,4 +196,11 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// --------------------------------------------------
+// 9. Run application
+// --------------------------------------------------
+
 app.Run();
+
+// Required for WebApplicationFactory integration tests
+public partial class Program { }

@@ -1,3 +1,6 @@
 <Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/QLess.Api.Tests/QLess.Api.Tests.csproj" />
+  </Folder>
   <Project Path="backend\QLess.Api\QLess.Api.csproj" />
 </Solution>

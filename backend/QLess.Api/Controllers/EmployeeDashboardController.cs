@@ -67,7 +67,8 @@ public class EmployeeDashboardController : ControllerBase
                AND b.OrganizationId = u.OrganizationId
 
             LEFT JOIN dbo.Counters c
-                ON c.AssignedStaffId = u.UserId
+             ON c.AssignedStaffId = u.UserId
+            AND c.BranchId = u.BranchId
 
             LEFT JOIN dbo.Services s
                 ON s.ServiceId = c.ServiceId
