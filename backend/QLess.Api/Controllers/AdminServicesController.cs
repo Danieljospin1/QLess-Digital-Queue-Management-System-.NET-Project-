@@ -231,6 +231,7 @@ public class AdminServicesController : ControllerBase
         });
     }
 
+
     // PATCH: api/admin/services/{id}/status
     [HttpPatch("{id:int}/status")]
     public async Task<IActionResult> UpdateServiceStatus(
@@ -241,48 +242,140 @@ public class AdminServicesController : ControllerBase
         if (!TryGetOrganizationId(out int organizationId))
             return Forbid();
 
-        const string sql = """
+        await using var connection =
+            _dbConnectionFactory.CreateConnection();
+
+        await connection.OpenAsync(cancellationToken);
+
+        await using var transaction =
+            (SqlTransaction)await connection.BeginTransactionAsync(
+                cancellationToken);
+
+        try
+        {
+            // Lock the service row while checking and changing its status.
+            const string serviceSql = """
+            SELECT ServiceId
+            FROM dbo.Services WITH (UPDLOCK, HOLDLOCK)
+            WHERE ServiceId = @ServiceId
+              AND OrganizationId = @OrganizationId;
+            """;
+
+            await using (var command = new SqlCommand(
+                serviceSql,
+                connection,
+                transaction))
+            {
+                command.Parameters.Add(
+                    "@ServiceId",
+                    SqlDbType.Int).Value = id;
+
+                command.Parameters.Add(
+                    "@OrganizationId",
+                    SqlDbType.Int).Value = organizationId;
+
+                var result = await command.ExecuteScalarAsync(
+                    cancellationToken);
+
+                if (result == null || result == DBNull.Value)
+                {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return NotFound(new
+                    {
+                        message = "Service not found."
+                    });
+                }
+            }
+
+            // An active queue prevents service deactivation.
+            if (!request.IsActive)
+            {
+                const string activeQueuesSql = """
+                SELECT COUNT(1)
+                FROM dbo.Queues
+                WHERE ServiceId = @ServiceId
+                  AND QueueStatus IN ('OPEN', 'PAUSED');
+                """;
+
+                await using var command = new SqlCommand(
+                    activeQueuesSql,
+                    connection,
+                    transaction);
+
+                command.Parameters.Add(
+                    "@ServiceId",
+                    SqlDbType.Int).Value = id;
+
+                int activeQueueCount = Convert.ToInt32(
+                    await command.ExecuteScalarAsync(cancellationToken));
+
+                if (activeQueueCount > 0)
+                {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "This service cannot be deactivated while it has open or paused queues. End those queues first."
+                    });
+                }
+            }
+
+            const string updateSql = """
             UPDATE dbo.Services
             SET IsActive = @IsActive
             WHERE ServiceId = @ServiceId
               AND OrganizationId = @OrganizationId;
             """;
 
-        await using var connection =
-            _dbConnectionFactory.CreateConnection();
-
-        await connection.OpenAsync(cancellationToken);
-
-        await using var command = new SqlCommand(sql, connection);
-
-        command.Parameters.Add(
-            "@IsActive", SqlDbType.Bit).Value = request.IsActive;
-
-        command.Parameters.Add(
-            "@ServiceId", SqlDbType.Int).Value = id;
-
-        command.Parameters.Add(
-            "@OrganizationId", SqlDbType.Int).Value = organizationId;
-
-        var affectedRows =
-            await command.ExecuteNonQueryAsync(cancellationToken);
-
-        if (affectedRows == 0)
-        {
-            return NotFound(new
+            await using (var command = new SqlCommand(
+                updateSql,
+                connection,
+                transaction))
             {
-                message = "Service not found."
+                command.Parameters.Add(
+                    "@IsActive",
+                    SqlDbType.Bit).Value = request.IsActive;
+
+                command.Parameters.Add(
+                    "@ServiceId",
+                    SqlDbType.Int).Value = id;
+
+                command.Parameters.Add(
+                    "@OrganizationId",
+                    SqlDbType.Int).Value = organizationId;
+
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+
+            return Ok(new
+            {
+                message = request.IsActive
+                    ? "Service activated successfully."
+                    : "Service deactivated successfully.",
+                isActive = request.IsActive
             });
         }
-
-        return Ok(new
+        catch (Exception ex)
         {
-            message = request.IsActive
-                ? "Service activated successfully."
-                : "Service deactivated successfully.",
-            isActive = request.IsActive
-        });
+            await transaction.RollbackAsync(CancellationToken.None);
+
+            _logger.LogError(
+                ex,
+                "Error changing status for service {ServiceId}.",
+                id);
+
+            return StatusCode(500, new
+            {
+                message = "An error occurred while updating service status."
+            });
+        }
     }
+
 
     // DELETE: api/admin/services/{id}
     [HttpDelete("{id:int}")]

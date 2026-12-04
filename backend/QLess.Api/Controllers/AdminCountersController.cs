@@ -92,6 +92,25 @@ public class AdminCountersController : ControllerBase
                         message = "The selected employee must be active, belong to the selected branch, and be assigned to the selected service."
                     });
                 }
+
+                bool alreadyAssigned =
+    await IsAssignedToAnotherCounterAsync(
+        connection,
+        transaction,
+        request.AssignedStaffId.Value,
+        null,
+        cancellationToken);
+
+                if (alreadyAssigned)
+                {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "This employee is already assigned to another counter."
+                    });
+                }
             }
 
             const string sql = """
@@ -160,7 +179,18 @@ public class AdminCountersController : ControllerBase
         }
         catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {
-            await transaction.RollbackAsync(CancellationToken.None);
+            await transaction.RollbackAsync(
+                CancellationToken.None);
+
+            if (ex.Message.Contains(
+                "UX_Counters_AssignedStaffId",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(new
+                {
+                    message = "This employee is already assigned to another counter."
+                });
+            }
 
             return Conflict(new
             {
@@ -437,6 +467,25 @@ public class AdminCountersController : ControllerBase
                     return BadRequest(new
                     {
                         message = "The selected employee must be active, belong to this counter's branch, and be assigned to its service."
+                    });
+                }
+
+                bool alreadyAssigned =
+    await IsAssignedToAnotherCounterAsync(
+        connection,
+        transaction,
+        request.AssignedStaffId.Value,
+        id,
+        cancellationToken);
+
+                if (alreadyAssigned)
+                {
+                    await transaction.RollbackAsync(
+                        CancellationToken.None);
+
+                    return Conflict(new
+                    {
+                        message = "This employee is already assigned to another counter."
                     });
                 }
             }
@@ -919,5 +968,43 @@ public class AdminCountersController : ControllerBase
             IsActive = reader.GetBoolean(
                 reader.GetOrdinal("IsActive"))
         };
+    }
+    private static async Task<bool> IsAssignedToAnotherCounterAsync(
+    SqlConnection connection,
+    SqlTransaction transaction,
+    int employeeId,
+    int? currentCounterId,
+    CancellationToken cancellationToken)
+    {
+        const string sql = """
+        SELECT TOP (1) CounterId
+        FROM dbo.Counters WITH (UPDLOCK, HOLDLOCK)
+        WHERE AssignedStaffId = @EmployeeId
+          AND (
+              @CurrentCounterId IS NULL
+              OR CounterId <> @CurrentCounterId
+          );
+        """;
+
+        await using var command = new SqlCommand(
+            sql,
+            connection,
+            transaction);
+
+        command.Parameters.Add(
+            "@EmployeeId",
+            SqlDbType.Int).Value = employeeId;
+
+        command.Parameters.Add(
+            "@CurrentCounterId",
+            SqlDbType.Int).Value =
+                currentCounterId.HasValue
+                    ? currentCounterId.Value
+                    : DBNull.Value;
+
+        var result = await command.ExecuteScalarAsync(
+            cancellationToken);
+
+        return result is not null && result != DBNull.Value;
     }
 }
