@@ -79,6 +79,7 @@ public class AdminEmployeesController : ControllerBase
             try
             {
                 const string insertEmployeeSql = """
+                    
                     INSERT INTO dbo.Users
                     (
                         FullName,
@@ -86,7 +87,8 @@ public class AdminEmployeesController : ControllerBase
                         PhoneNumber,
                         PasswordHash,
                         Role,
-                        OrganizationId
+                        OrganizationId,
+                        MustChangePassword
                     )
                     OUTPUT INSERTED.UserId
                     VALUES
@@ -96,8 +98,10 @@ public class AdminEmployeesController : ControllerBase
                         @PhoneNumber,
                         @PasswordHash,
                         'EMPLOYEE',
-                        @OrganizationId
+                        @OrganizationId,
+                        1
                     );
+                    
                     """;
 
                 int employeeId;
@@ -253,4 +257,235 @@ public class AdminEmployeesController : ControllerBase
 
         return Ok(employees);
     }
+
+
+    // PUT: api/admin/employees/{employeeId}
+    [HttpPut("{employeeId:int}")]
+    public async Task<IActionResult> UpdateEmployee(
+        int employeeId,
+        [FromBody] UpdateEmployeeRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetOrganizationId(out int organizationId))
+        {
+            return Unauthorized(new
+            {
+                message = "Organization information is missing from your account."
+            });
+        }
+
+        const string sql = """
+        UPDATE dbo.Users
+        SET
+            FullName = @FullName,
+            PhoneNumber = @PhoneNumber
+        WHERE UserId = @EmployeeId
+          AND OrganizationId = @OrganizationId
+          AND Role = 'EMPLOYEE';
+
+        SELECT @@ROWCOUNT;
+        """;
+
+        try
+        {
+            await using var connection =
+                _connectionFactory.CreateConnection();
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var command = new SqlCommand(sql, connection);
+
+            command.Parameters.AddWithValue(
+                "@FullName",
+                request.FullName.Trim()
+            );
+
+            command.Parameters.AddWithValue(
+                "@PhoneNumber",
+                (object?)request.PhoneNumber?.Trim() ?? DBNull.Value
+            );
+
+            command.Parameters.AddWithValue(
+                "@EmployeeId",
+                employeeId
+            );
+
+            command.Parameters.AddWithValue(
+                "@OrganizationId",
+                organizationId
+            );
+
+            int rowsAffected = (int)await command.ExecuteScalarAsync(
+                cancellationToken
+            )!;
+
+            if (rowsAffected == 0)
+            {
+                return NotFound(new
+                {
+                    message = "Employee not found in your organization."
+                });
+            }
+
+            return Ok(new
+            {
+                message = "Employee information updated successfully."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to update employee {EmployeeId}",
+                employeeId
+            );
+
+            return StatusCode(500, new
+            {
+                message = "An error occurred while updating the employee."
+            });
+        }
+    }
+
+
+    // PATCH: api/admin/employees/{employeeId}/deactivate
+    [HttpPatch("{employeeId:int}/deactivate")]
+    public async Task<IActionResult> DeactivateEmployee(
+        int employeeId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetOrganizationId(out int organizationId))
+        {
+            return Unauthorized(new
+            {
+                message = "Organization information is missing from your account."
+            });
+        }
+
+        const string sql = """
+        UPDATE dbo.Users
+        SET IsActive = 0
+        WHERE UserId = @EmployeeId
+          AND OrganizationId = @OrganizationId
+          AND Role = 'EMPLOYEE'
+          AND IsActive = 1;
+
+        SELECT @@ROWCOUNT;
+        """;
+
+        try
+        {
+            await using var connection =
+                _connectionFactory.CreateConnection();
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var command = new SqlCommand(sql, connection);
+
+            command.Parameters.AddWithValue("@EmployeeId", employeeId);
+            command.Parameters.AddWithValue("@OrganizationId", organizationId);
+
+            int rowsAffected = (int)await command.ExecuteScalarAsync(
+                cancellationToken
+            )!;
+
+            if (rowsAffected == 0)
+            {
+                return NotFound(new
+                {
+                    message = "Active employee not found in your organization."
+                });
+            }
+
+            return Ok(new
+            {
+                message = "Employee deactivated successfully."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to deactivate employee {EmployeeId}",
+                employeeId
+            );
+
+            return StatusCode(500, new
+            {
+                message = "An error occurred while deactivating the employee."
+            });
+        }
+    }
+
+
+    // PATCH: api/admin/employees/{employeeId}/activate
+    [HttpPatch("{employeeId:int}/activate")]
+    public async Task<IActionResult> ActivateEmployee(
+        int employeeId,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetOrganizationId(out int organizationId))
+        {
+            return Unauthorized(new
+            {
+                message = "Organization information is missing from your account."
+            });
+        }
+
+        const string sql = """
+        UPDATE dbo.Users
+        SET IsActive = 1
+        WHERE UserId = @EmployeeId
+          AND OrganizationId = @OrganizationId
+          AND Role = 'EMPLOYEE'
+          AND IsActive = 0;
+
+        SELECT @@ROWCOUNT;
+        """;
+
+        try
+        {
+            await using var connection =
+                _connectionFactory.CreateConnection();
+
+            await connection.OpenAsync(cancellationToken);
+
+            await using var command = new SqlCommand(sql, connection);
+
+            command.Parameters.AddWithValue("@EmployeeId", employeeId);
+            command.Parameters.AddWithValue("@OrganizationId", organizationId);
+
+            int rowsAffected = (int)await command.ExecuteScalarAsync(
+                cancellationToken
+            )!;
+
+            if (rowsAffected == 0)
+            {
+                return NotFound(new
+                {
+                    message = "Inactive employee not found in your organization."
+                });
+            }
+
+            return Ok(new
+            {
+                message = "Employee reactivated successfully."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to reactivate employee {EmployeeId}",
+                employeeId
+            );
+
+            return StatusCode(500, new
+            {
+                message = "An error occurred while reactivating the employee."
+            });
+        }
+    }
+
+
 }
