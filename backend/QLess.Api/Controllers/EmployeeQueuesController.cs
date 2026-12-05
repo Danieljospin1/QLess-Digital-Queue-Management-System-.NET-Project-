@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using QLess.Api.Data;
 using QLess.Api.DTOs.Employee;
+using QLess.Api.Services;
 using System;
 using System.Data;
 using System.Security.Claims;
@@ -19,13 +20,20 @@ public class EmployeeQueuesController : ControllerBase
 {
     private readonly DbConnectionFactory _dbConnectionFactory;
     private readonly ILogger<EmployeeQueuesController> _logger;
+    private readonly QueueDisplayBroadcaster _queueDisplayBroadcaster;
+    private readonly CustomerNotificationBroadcaster _customerNotificationBroadcaster;
 
     public EmployeeQueuesController(
         DbConnectionFactory dbConnectionFactory,
-        ILogger<EmployeeQueuesController> logger)
+        ILogger<EmployeeQueuesController> logger,
+        QueueDisplayBroadcaster queueDisplayBroadcaster,
+        CustomerNotificationBroadcaster customerNotificationBroadcaster
+        )
     {
         _dbConnectionFactory = dbConnectionFactory;
         _logger = logger;
+        _queueDisplayBroadcaster = queueDisplayBroadcaster;
+        _customerNotificationBroadcaster = customerNotificationBroadcaster;
     }
 
     // GET: api/employee/queue/current
@@ -329,7 +337,8 @@ public class EmployeeQueuesController : ControllerBase
             SELECT
                 u.UserId,
                 o.TimeZoneId,
-                c.CounterId,
+                b.BranchId,
+            c.CounterId,
                 c.CounterName,
                 c.CounterNumber,
                 s.ServiceId,
@@ -360,6 +369,7 @@ public class EmployeeQueuesController : ControllerBase
                 AND s.IsActive = 1;
             """;
 
+            int branchId = 0;
             int counterId = 0;
             string counterName = string.Empty;
             int counterNumber = 0;
@@ -388,6 +398,7 @@ public class EmployeeQueuesController : ControllerBase
                         serviceName = reader.GetString(reader.GetOrdinal("ServiceName"));
 
                         timeZoneId = reader.GetString(reader.GetOrdinal("TimeZoneId"));
+                        branchId = reader.GetInt32(reader.GetOrdinal("BranchId"));
                     }
                 }
             }
@@ -515,6 +526,8 @@ public class EmployeeQueuesController : ControllerBase
 
             await transaction.CommitAsync(cancellationToken);
 
+            await TryBroadcastBranchDisplayAsync(branchId);
+
             return Created(
                 "/api/employee/queue/current",
                 new EmployeeQueueActionResponse
@@ -569,7 +582,8 @@ public class EmployeeQueuesController : ControllerBase
             const string assignmentSql = """
             SELECT
                 o.TimeZoneId,
-                c.CounterId,
+                b.BranchId,
+            c.CounterId,
                 c.CounterName,
                 c.CounterNumber,
                 s.ServiceId,
@@ -594,8 +608,13 @@ public class EmployeeQueuesController : ControllerBase
             WHERE
                 u.UserId = @EmployeeId
                 AND u.Role = 'EMPLOYEE'
-                AND u.IsActive = 1;
+                AND u.IsActive = 1
+                AND b.IsActive = 1
+                AND c.IsActive = 1
+                AND s.IsActive = 1;
             """;
+
+            int branchId = 0;
 
             int counterId = 0;
             string counterName = string.Empty;
@@ -620,6 +639,9 @@ public class EmployeeQueuesController : ControllerBase
                         assignmentFound = true;
 
                         timeZoneId = reader.GetString(reader.GetOrdinal("TimeZoneId"));
+
+                        branchId = reader.GetInt32(
+                            reader.GetOrdinal("BranchId"));
 
                         counterId = reader.GetInt32(reader.GetOrdinal("CounterId"));
                         counterName = reader.GetString(reader.GetOrdinal("CounterName"));
@@ -755,6 +777,8 @@ public class EmployeeQueuesController : ControllerBase
 
             await transaction.CommitAsync(cancellationToken);
 
+            await TryBroadcastBranchDisplayAsync(branchId);
+
             return Ok(new
             {
                 message = "Queue paused successfully.",
@@ -818,7 +842,8 @@ public class EmployeeQueuesController : ControllerBase
             const string assignmentSql = """
             SELECT
                 o.TimeZoneId,
-                c.CounterId,
+                b.BranchId,
+            c.CounterId,
                 c.CounterName,
                 c.CounterNumber,
                 s.ServiceId,
@@ -848,6 +873,8 @@ public class EmployeeQueuesController : ControllerBase
               AND s.IsActive = 1;
             """;
 
+            int branchId = 0;
+
             int counterId;
             string counterName;
             int counterNumber;
@@ -875,6 +902,9 @@ public class EmployeeQueuesController : ControllerBase
                         timeZoneId = reader.GetString(
                             reader.GetOrdinal("TimeZoneId"));
 
+                        branchId = reader.GetInt32(
+                            reader.GetOrdinal("BranchId"));
+
                         counterId = reader.GetInt32(
                             reader.GetOrdinal("CounterId"));
 
@@ -893,6 +923,7 @@ public class EmployeeQueuesController : ControllerBase
                     else
                     {
                         timeZoneId = string.Empty;
+                        branchId = 0;
                         counterName = string.Empty;
                         serviceName = string.Empty;
                         counterId = 0;
@@ -1023,6 +1054,8 @@ public class EmployeeQueuesController : ControllerBase
 
             await transaction.CommitAsync(cancellationToken);
 
+            await TryBroadcastBranchDisplayAsync(branchId);
+
             return Ok(new
             {
                 message = "Queue resumed successfully.",
@@ -1080,7 +1113,8 @@ public class EmployeeQueuesController : ControllerBase
             const string assignmentSql = """
             SELECT
                 o.TimeZoneId,
-                c.CounterId,
+                b.BranchId,
+            c.CounterId,
                 c.CounterName,
                 c.CounterNumber,
                 s.ServiceId,
@@ -1106,6 +1140,8 @@ public class EmployeeQueuesController : ControllerBase
               AND u.Role = 'EMPLOYEE'
               AND u.IsActive = 1;
             """;
+
+            int branchId = 0;
 
             int counterId;
             string counterName;
@@ -1134,6 +1170,9 @@ public class EmployeeQueuesController : ControllerBase
                         timeZoneId = reader.GetString(
                             reader.GetOrdinal("TimeZoneId"));
 
+                        branchId = reader.GetInt32(
+                            reader.GetOrdinal("BranchId"));
+
                         counterId = reader.GetInt32(
                             reader.GetOrdinal("CounterId"));
 
@@ -1152,6 +1191,7 @@ public class EmployeeQueuesController : ControllerBase
                     else
                     {
                         timeZoneId = string.Empty;
+                        branchId = 0;
                         counterName = string.Empty;
                         serviceName = string.Empty;
                         counterId = 0;
@@ -1315,6 +1355,8 @@ public class EmployeeQueuesController : ControllerBase
 
             await transaction.CommitAsync(cancellationToken);
 
+            await TryBroadcastBranchDisplayAsync(branchId);
+
             return Ok(new
             {
                 message = "Queue ended successfully.",
@@ -1371,6 +1413,7 @@ public class EmployeeQueuesController : ControllerBase
             const string assignmentSql = """
         SELECT
             o.TimeZoneId,
+            b.BranchId,
             c.CounterId,
             c.CounterName,
             c.CounterNumber,
@@ -1401,6 +1444,8 @@ public class EmployeeQueuesController : ControllerBase
           AND s.IsActive = 1;
         """;
 
+            int branchId = 0;
+
             int counterId = 0;
             string counterName = string.Empty;
             int counterNumber = 0;
@@ -1427,6 +1472,9 @@ public class EmployeeQueuesController : ControllerBase
 
                         timeZoneId = reader.GetString(
                             reader.GetOrdinal("TimeZoneId"));
+
+                        branchId = reader.GetInt32(
+                            reader.GetOrdinal("BranchId"));
 
                         counterId = reader.GetInt32(
                             reader.GetOrdinal("CounterId"));
@@ -1789,6 +1837,70 @@ public class EmployeeQueuesController : ControllerBase
             // 8. Commit both ticket changes together.
             await transaction.CommitAsync(cancellationToken);
 
+            // 9. Update the public branch display.
+            try
+            {
+                await TryBroadcastBranchDisplayAsync(branchId);
+            }
+            catch (Exception notificationException)
+            {
+                _logger.LogError(
+                    notificationException,
+                    "Queue display notification failed after Next operation for queue {QueueId}.",
+                    queueId.Value);
+            }
+
+            // 10. Notify the previous customer that their ticket was served.
+            if (currentTicketId is int completedTicketId &&
+    currentCustomerId is int completedCustomerId &&
+    currentQueuePosition is int completedQueuePosition &&
+    currentTicketNumber is not null)
+            {
+                try
+                {
+                    await _customerNotificationBroadcaster.SendTicketUpdatedAsync(
+    completedCustomerId,
+    completedTicketId,
+    currentTicketNumber,
+    "SERVED",
+    completedQueuePosition,
+    queueId.Value,
+    CancellationToken.None);
+                }
+                catch (Exception notificationException)
+                {
+                    _logger.LogError(
+                        notificationException,
+                        "Could not notify customer {CustomerId} that ticket {TicketId} was served.",
+                        currentCustomerId.Value,
+                        currentTicketId.Value);
+                }
+            }
+
+            // 11. Notify the next customer that their ticket was called.
+            if (nextTicketId.HasValue)
+            {
+                try
+                {
+                    await _customerNotificationBroadcaster.SendTicketUpdatedAsync(
+                        nextCustomerId!.Value,
+                        nextTicketId.Value,
+                        nextTicketNumber!,
+                        "CALLED",
+                        nextQueuePosition!.Value,
+                        queueId.Value,
+                        CancellationToken.None);
+                }
+                catch (Exception notificationException)
+                {
+                    _logger.LogError(
+                        notificationException,
+                        "Could not notify customer {CustomerId} that ticket {TicketId} was called.",
+                        nextCustomerId.Value,
+                        nextTicketId.Value);
+                }
+            }
+
             return Ok(new
             {
                 message = calledTicket == null
@@ -1828,5 +1940,26 @@ public class EmployeeQueuesController : ControllerBase
 
 
 
+
+
+    // A display update is secondary to the database operation. The database
+    // transaction has already committed, so a SignalR failure must not make
+    // the API report that the queue operation itself failed.
+    private async Task TryBroadcastBranchDisplayAsync(int branchId)
+    {
+        try
+        {
+            await _queueDisplayBroadcaster.BroadcastBranchDisplayAsync(
+                branchId,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(
+                exception,
+                "Could not broadcast the display-board update for branch {BranchId}.",
+                branchId);
+        }
+    }
 
 }

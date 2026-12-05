@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
+using QLess.Api.Hubs;
+
 
 // --------------------------------------------------
 // 1. Create the application builder
@@ -48,6 +50,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSignalR();
 
 // Swagger configuration
 builder.Services.AddSwaggerGen(options =>
@@ -76,6 +79,9 @@ builder.Services.AddSingleton<DbConnectionFactory>();
 // Application services
 builder.Services.AddScoped<MfaEnrollmentTokenService>();
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<QueueDisplayService>();
+builder.Services.AddScoped<QueueDisplayBroadcaster>();
+builder.Services.AddScoped<CustomerNotificationBroadcaster>();
 
 // --------------------------------------------------
 // 4. CORS configuration
@@ -88,7 +94,8 @@ builder.Services.AddCors(options =>
         policy
             .WithOrigins("http://localhost:5173")
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .AllowCredentials();
     });
 });
 
@@ -145,6 +152,24 @@ builder.Services
     {
         options.MapInboundClaims = false;
 
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+
+                var requestPath = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    requestPath.StartsWithSegments("/hubs/queue"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+
         options.TokenValidationParameters =
             new TokenValidationParameters
             {
@@ -195,6 +220,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<QueueHub>("/hubs/queue");
 
 // --------------------------------------------------
 // 9. Run application
