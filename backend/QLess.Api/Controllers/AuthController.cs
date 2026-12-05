@@ -45,6 +45,139 @@ public class AuthController : ControllerBase
     }
 
     // ---------------------------------------------------------
+    // POST: /api/auth/register-customer
+    // Public customer self-registration.
+    // Customers are not associated with an organization or branch.
+    // ---------------------------------------------------------
+
+    [HttpPost("register-customer")]
+    public async Task<IActionResult> RegisterCustomer(
+        [FromBody] RegisterCustomerRequest request,
+        CancellationToken cancellationToken)
+    {
+        var fullName = request.FullName.Trim();
+        var email = request.Email.Trim();
+        var phoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber)
+            ? null
+            : request.PhoneNumber.Trim();
+
+        if (fullName.Length < 2 || email.Length == 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid full name and email address are required."
+            });
+        }
+
+        // The role and organization/branch values are server-controlled.
+        // Never accept these values from a public registration request.
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+
+        const string sql = """
+            INSERT INTO dbo.Users
+            (
+                FullName,
+                Email,
+                PhoneNumber,
+                PasswordHash,
+                Role,
+                OrganizationId,
+                BranchId,
+                MfaEnabled,
+                IsActive,
+                MustChangePassword
+            )
+            OUTPUT INSERTED.UserId, INSERTED.CreatedAt
+            VALUES
+            (
+                @FullName,
+                @Email,
+                @PhoneNumber,
+                @PasswordHash,
+                'CUSTOMER',
+                NULL,
+                NULL,
+                0,
+                1,
+                0
+            );
+            """;
+
+        try
+        {
+            await using var connection = _dbFactory.CreateConnection();
+            await connection.OpenAsync(cancellationToken);
+
+            int customerId;
+            DateTime createdAt;
+
+            await using (var command = new SqlCommand(sql, connection))
+            {
+                command.Parameters.Add(
+                    "@FullName", SqlDbType.NVarChar, 150).Value = fullName;
+
+                command.Parameters.Add(
+                    "@Email", SqlDbType.NVarChar, 150).Value = email;
+
+                command.Parameters.Add(
+                    "@PhoneNumber", SqlDbType.NVarChar, 20).Value =
+                    (object?)phoneNumber ?? DBNull.Value;
+
+                command.Parameters.Add(
+                    "@PasswordHash", SqlDbType.NVarChar, 255).Value =
+                    passwordHash;
+
+                await using var reader = await command.ExecuteReaderAsync(
+                    cancellationToken);
+
+                if (!await reader.ReadAsync(cancellationToken))
+                {
+                    throw new InvalidOperationException(
+                        "Customer registration did not return the inserted user.");
+                }
+
+                customerId = reader.GetInt32(
+                    reader.GetOrdinal("UserId"));
+
+                createdAt = reader.GetDateTime(
+                    reader.GetOrdinal("CreatedAt"));
+            }
+
+            return StatusCode(StatusCodes.Status201Created, new
+            {
+                message = "Customer account created successfully. You can now log in.",
+                customer = new
+                {
+                    userId = customerId,
+                    fullName,
+                    email,
+                    phoneNumber,
+                    role = "CUSTOMER",
+                    createdAt
+                }
+            });
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        {
+            return Conflict(new
+            {
+                message = "An account with this email address already exists."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Customer registration failed.");
+
+            return StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new
+                {
+                    message = "An unexpected error occurred during customer registration."
+                });
+        }
+    }
+
+    // ---------------------------------------------------------
     // POST: /api/auth/login
     // Supports CUSTOMER, EMPLOYEE and ADMIN.
     // ---------------------------------------------------------

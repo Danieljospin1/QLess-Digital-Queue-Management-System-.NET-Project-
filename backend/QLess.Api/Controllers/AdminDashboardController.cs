@@ -89,7 +89,7 @@ public class AdminDashboardController : ControllerBase
                  INNER JOIN dbo.Services s
                     ON s.ServiceId = t.ServiceId
                  WHERE s.OrganizationId = o.OrganizationId
-                   AND t.Status = 'SERVING')
+                   AND t.Status = 'CALLED')
                     AS CurrentlyServing,
 
                 (SELECT COUNT(*)
