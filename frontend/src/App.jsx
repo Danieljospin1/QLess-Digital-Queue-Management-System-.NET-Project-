@@ -9,6 +9,7 @@ import Home from "./pages/public/Home";
 import Login from "./pages/public/Login";
 import RegisterOrganization from "./pages/auth/RegisterOrganization";
 import MfaEnrollment from "./pages/auth/MfaEnrollment";
+import RegisterCustomer from "./pages/public/RegisterCustomer";
 
 function App() {
   return (
@@ -21,6 +22,10 @@ function App() {
             <Route path="/" element={<Home />} />
 
             <Route path="/register" element={<RegisterOrganization />} />
+            <Route
+              path="/register/customer"
+              element={<RegisterCustomer />}
+            />
             <Route path="/register/mfa" element={<MfaEnrollment />} />
 
             <Route path="/login" element={<Login />} />
@@ -33,7 +38,7 @@ function App() {
               path="/employee/mfa-enrollment"
               element={<MfaEnrollment employee />}
             />
-            
+
           </Routes>
         </BrowserRouter>
       </EnrollmentProvider>
