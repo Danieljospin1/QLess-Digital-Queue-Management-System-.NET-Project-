@@ -1,0 +1,19 @@
+.admin-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f8fafc;
+}
+
+.admin-main {
+  flex: 1;
+  min-width: 0;
+  padding: 32px;
+  overflow-x: auto;
+  box-sizing: border-box;
+}
+
+@media (max-width: 760px) {
+  .admin-main {
+    padding: 20px 16px;
+  }
+}

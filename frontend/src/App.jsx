@@ -1,40 +1,164 @@
 
 import { EnrollmentProvider } from "./context/EnrollmentContext";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import EmployeeMfaInvitation from "./pages/auth/EmployeeMfaInvitation";
-import { AuthProvider } from "./context/AuthContext";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 
 import Navbar from "./component/Navbar";
+
 import Home from "./pages/public/Home";
 import Login from "./pages/public/Login";
 import RegisterOrganization from "./pages/auth/RegisterOrganization";
+import RegisterCustomer from "./pages/public/RegisterCustomer";
+import EmployeeMfaInvitation from "./pages/auth/EmployeeMfaInvitation";
 import MfaEnrollment from "./pages/auth/MfaEnrollment";
+
+import AdminRoute from "./routes/AdminRoute";
+import AdminLayout from "./layouts/AdminLayout";
+import AdminPage from "./pages/admin/AdminPage";
+
+
+function AppRoutes() {
+  const { user, employeeOnboarding } = useAuth();
+
+  // Public navigation is hidden during authenticated sessions
+  // and employee MFA onboarding.
+  const showPublicNavbar = !user && !employeeOnboarding;
+
+  return (
+    <>
+      {showPublicNavbar && <Navbar />}
+
+      <Routes>
+        {/* Public pages */}
+        <Route path="/" element={<Home />} />
+        <Route path="/register" element={<RegisterOrganization />} />
+        <Route path="/register/customer" element={<RegisterCustomer />} />
+        <Route path="/register/mfa" element={<MfaEnrollment />} />
+        <Route path="/login" element={<Login />} />
+
+        {/* Employee onboarding */}
+        <Route
+          path="/employee/mfa-invitation"
+          element={<EmployeeMfaInvitation />}
+        />
+        <Route
+          path="/employee/mfa-enrollment"
+          element={<MfaEnrollment employee />}
+        />
+
+        {/* Protected administrator area */}
+        <Route element={<AdminRoute />}>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route
+              index
+              element={<Navigate to="/admin/dashboard" replace />}
+            />
+
+            <Route
+              path="dashboard"
+              element={
+                <AdminPage
+                  title="Dashboard"
+                  description="Overview of your organization's queue operations."
+                />
+              }
+            />
+
+            <Route
+              path="organization"
+              element={
+                <AdminPage
+                  title="Organization"
+                  description="Manage your organization information."
+                />
+              }
+            />
+
+            <Route
+              path="branches"
+              element={
+                <AdminPage
+                  title="Branches"
+                  description="Manage your organization's branches."
+                />
+              }
+            />
+
+            <Route
+              path="services"
+              element={
+                <AdminPage
+                  title="Services"
+                  description="Manage the services offered by your organization."
+                />
+              }
+            />
+
+            <Route
+              path="employees"
+              element={
+                <AdminPage
+                  title="Employees"
+                  description="Manage employees and their service assignments."
+                />
+              }
+            />
+
+            <Route
+              path="counters"
+              element={
+                <AdminPage
+                  title="Counters"
+                  description="Manage service counters and employee assignments."
+                />
+              }
+            />
+
+            <Route
+              path="queues"
+              element={
+                <AdminPage
+                  title="Queue monitoring"
+                  description="Monitor queues across your organization's branches."
+                />
+              }
+            />
+
+            <Route
+              path="profile"
+              element={
+                <AdminPage
+                  title="My profile"
+                  description="View and update your administrator profile."
+                />
+              }
+            />
+
+            <Route
+              path="security"
+              element={
+                <AdminPage
+                  title="Security"
+                  description="Manage your account security and authentication."
+                />
+              }
+            />
+          </Route>
+        </Route>
+
+        {/* Unknown routes */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
+  );
+}
 
 function App() {
   return (
     <AuthProvider>
       <EnrollmentProvider>
         <BrowserRouter>
-          <Navbar />
-
-          <Routes>
-            <Route path="/" element={<Home />} />
-
-            <Route path="/register" element={<RegisterOrganization />} />
-            <Route path="/register/mfa" element={<MfaEnrollment />} />
-
-            <Route path="/login" element={<Login />} />
-            <Route
-              path="/employee/mfa-invitation"
-              element={<EmployeeMfaInvitation />}
-            />
-
-            <Route
-              path="/employee/mfa-enrollment"
-              element={<MfaEnrollment employee />}
-            />
-            
-          </Routes>
+          <AppRoutes />
         </BrowserRouter>
       </EnrollmentProvider>
     </AuthProvider>

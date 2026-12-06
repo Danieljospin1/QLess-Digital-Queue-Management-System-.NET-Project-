@@ -1,0 +1,187 @@
+
+.customer-registration-page {
+  min-height: calc(100vh - 78px);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 54px 20px;
+  background: #f8faff;
+}
+
+.customer-registration-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 36px;
+  background: #ffffff;
+  border: 1px solid #e8edf5;
+  border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(20, 33, 61, 0.05);
+}
+
+.customer-registration-heading {
+  margin-bottom: 28px;
+}
+
+.customer-registration-eyebrow {
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+}
+
+.customer-registration-heading h1 {
+  margin: 12px 0 8px;
+  color: #14213d;
+  font-size: 28px;
+  line-height: 1.25;
+}
+
+.customer-registration-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.customer-registration-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.customer-registration-field label {
+  color: #14213d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.customer-registration-field label span {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.customer-registration-field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 13px;
+  color: #14213d;
+  background: #ffffff;
+  border: 1px solid #dce3ed;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.customer-registration-field input:focus {
+  border-color: #2563eb;
+  outline: 3px solid rgba(37, 99, 235, 0.1);
+}
+
+.customer-registration-help {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.customer-registration-submit {
+  width: 100%;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  color: #ffffff;
+  background: #2563eb;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.customer-registration-submit:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.customer-registration-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.customer-registration-message {
+  margin-bottom: 20px;
+  padding: 13px 15px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.customer-registration-message.error {
+  color: #b42318;
+  background: #fff1f0;
+  border: 1px solid #fecdca;
+}
+
+.customer-registration-success {
+  padding: 18px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+}
+
+.customer-registration-success h2 {
+  margin: 0 0 8px;
+  color: #166534;
+  font-size: 18px;
+}
+
+.customer-registration-success p {
+  margin: 0 0 18px;
+  color: #166534;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.customer-registration-footer,
+.customer-registration-note {
+  margin: 22px 0 0;
+  color: #64748b;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.customer-registration-note {
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+.customer-registration-footer a,
+.customer-registration-note a {
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.customer-registration-footer a:hover,
+.customer-registration-note a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 520px) {
+  .customer-registration-page {
+    padding: 32px 14px;
+  }
+
+  .customer-registration-card {
+    padding: 27px 20px;
+  }
+
+  .customer-registration-heading h1 {
+    font-size: 24px;
+  }
+}

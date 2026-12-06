@@ -10,12 +10,27 @@ export default function Navbar() {
       </Link>
 
       <nav className="nav-links">
-        <NavLink to="/" end>Home</NavLink>
-        <NavLink to="/organizations">Organizations</NavLink>
-        <NavLink to="/about">About</NavLink>
+        <NavLink to="/" end>
+          Home
+        </NavLink>
+
+        <NavLink to="/organizations">
+          Organizations
+        </NavLink>
+
+        <NavLink to="/about">
+          About
+        </NavLink>
       </nav>
 
       <div className="nav-actions">
+        <Link
+          to="/register/customer"
+          className="customer-register-link"
+        >
+          Create account
+        </Link>
+
         <Link to="/login" className="login-link">
           Login
         </Link>
