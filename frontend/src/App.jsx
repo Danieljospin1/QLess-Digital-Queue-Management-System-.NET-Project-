@@ -17,6 +17,8 @@ import AdminLayout from "./layouts/AdminLayout";
 import AdminPage from "./pages/admin/AdminPage";
 import Branches from "./pages/admin/Branches";
 import Services from "./pages/admin/Services";
+import Employees from "./pages/admin/Employees";
+import Counters from "./pages/admin/Counters";
 
 import EmployeeRoute from "./routes/EmployeeRoute";
 import EmployeeLayout from "./layouts/EmployeeLayout";
@@ -77,25 +79,9 @@ function AppRoutes() {
 
             <Route path="services" element={<Services />} />
 
-            <Route
-              path="employees"
-              element={
-                <AdminPage
-                  title="Employees"
-                  description="Manage employees and their service assignments."
-                />
-              }
-            />
+            <Route path="employees" element={<Employees />} />
 
-            <Route
-              path="counters"
-              element={
-                <AdminPage
-                  title="Counters"
-                  description="Manage service counters and employee assignments."
-                />
-              }
-            />
+            <Route path="counters" element={<Counters />} />
 
             <Route
               path="queues"
