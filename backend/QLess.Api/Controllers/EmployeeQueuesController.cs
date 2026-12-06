@@ -10,6 +10,7 @@ using System.Data;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Security.Claims;
 
 namespace QLess.Api.Controllers;
 
@@ -42,7 +43,7 @@ public class EmployeeQueuesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!int.TryParse(
-            User.FindFirst("sub")?.Value,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
             out int employeeId))
         {
             return Forbid();

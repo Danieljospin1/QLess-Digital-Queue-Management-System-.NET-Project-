@@ -8,6 +8,7 @@ using System;
 using System.Data;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Security.Claims;
 
 namespace QLess.Api.Controllers;
 
@@ -34,9 +35,12 @@ public class EmployeeDashboardController : ControllerBase
     {
         // The employee ID comes from the authenticated JWT.
         if (!int.TryParse(
-            User.FindFirst("sub")?.Value,
-            out int employeeId))
+     User.FindFirstValue(ClaimTypes.NameIdentifier),
+     out int employeeId))
         {
+            _logger.LogWarning(
+                "Employee dashboard request has no valid employee ID claim.");
+
             return Forbid();
         }
 
