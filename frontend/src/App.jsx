@@ -20,6 +20,7 @@ import EmployeeRoute from "./routes/EmployeeRoute";
 import EmployeeLayout from "./layouts/EmployeeLayout";
 import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
 import EmployeeQueue from "./pages/employee/EmployeeQueue";
+import AdminDashboard from "./pages/admin/AdminDashboard";
 
 function AppRoutes() {
   const { user, employeeOnboarding } = useAuth();
@@ -58,15 +59,7 @@ function AppRoutes() {
               element={<Navigate to="/admin/dashboard" replace />}
             />
 
-            <Route
-              path="dashboard"
-              element={
-                <AdminPage
-                  title="Dashboard"
-                  description="Overview of your organization's queue operations."
-                />
-              }
-            />
+            <Route path="dashboard" element={<AdminDashboard />} />
 
             <Route
               path="organization"
