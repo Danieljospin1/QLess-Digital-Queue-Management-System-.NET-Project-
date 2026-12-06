@@ -560,12 +560,12 @@ public class EmployeeQueuesController : ControllerBase
     [HttpPatch("pause")]
     public async Task<IActionResult> PauseQueue(CancellationToken cancellationToken)
     {
-        if (!int.TryParse(User.FindFirstValue("sub"), out int employeeId))
+        var userIdClaim = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdClaim, out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection = _dbConnectionFactory.CreateConnection();
@@ -816,14 +816,12 @@ public class EmployeeQueuesController : ControllerBase
     public async Task<IActionResult> ResumeQueue(
         CancellationToken cancellationToken)
     {
-        if (!int.TryParse(
-            User.FindFirstValue("sub"),
-            out int employeeId))
+        var userIdClaim = User.FindFirstValue(
+             ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdClaim, out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection =
@@ -1085,14 +1083,12 @@ public class EmployeeQueuesController : ControllerBase
     public async Task<IActionResult> EndQueue(
         CancellationToken cancellationToken)
     {
-        if (!int.TryParse(
-            User.FindFirstValue("sub"),
-            out int employeeId))
+        var userIdClaim = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdClaim, out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection =
