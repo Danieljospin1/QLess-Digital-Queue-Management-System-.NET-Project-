@@ -19,6 +19,7 @@ import Branches from "./pages/admin/Branches";
 import Services from "./pages/admin/Services";
 import Employees from "./pages/admin/Employees";
 import Counters from "./pages/admin/Counters";
+import Queues from "./pages/admin/Queues";
 
 import EmployeeRoute from "./routes/EmployeeRoute";
 import EmployeeLayout from "./layouts/EmployeeLayout";
@@ -83,15 +84,7 @@ function AppRoutes() {
 
             <Route path="counters" element={<Counters />} />
 
-            <Route
-              path="queues"
-              element={
-                <AdminPage
-                  title="Queue monitoring"
-                  description="Monitor queues across your organization's branches."
-                />
-              }
-            />
+            <Route path="queues" element={<Queues />} />
 
             <Route
               path="profile"

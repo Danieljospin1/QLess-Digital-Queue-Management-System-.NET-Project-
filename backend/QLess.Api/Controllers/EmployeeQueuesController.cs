@@ -11,6 +11,7 @@ using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 
+
 namespace QLess.Api.Controllers;
 
 [ApiController]
@@ -42,7 +43,7 @@ public class EmployeeQueuesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!int.TryParse(
-            User.FindFirst("sub")?.Value,
+            User.FindFirstValue(ClaimTypes.NameIdentifier),
             out int employeeId))
         {
             return Forbid();
@@ -310,16 +311,15 @@ public class EmployeeQueuesController : ControllerBase
 
 
     [HttpPost("start")]
-    public async Task<IActionResult> StartQueue(CancellationToken cancellationToken)
+    public async Task<IActionResult> StartQueue(
+    CancellationToken cancellationToken)
     {
-        var userIdClaim = User.FindFirstValue("sub");
+        var userIdClaim = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
 
         if (!int.TryParse(userIdClaim, out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection = _dbConnectionFactory.CreateConnection();
@@ -560,12 +560,12 @@ public class EmployeeQueuesController : ControllerBase
     [HttpPatch("pause")]
     public async Task<IActionResult> PauseQueue(CancellationToken cancellationToken)
     {
-        if (!int.TryParse(User.FindFirstValue("sub"), out int employeeId))
+        var userIdClaim = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdClaim, out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection = _dbConnectionFactory.CreateConnection();
@@ -816,14 +816,12 @@ public class EmployeeQueuesController : ControllerBase
     public async Task<IActionResult> ResumeQueue(
         CancellationToken cancellationToken)
     {
-        if (!int.TryParse(
-            User.FindFirstValue("sub"),
-            out int employeeId))
+        var userIdClaim = User.FindFirstValue(
+             ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdClaim, out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection =
@@ -1085,14 +1083,12 @@ public class EmployeeQueuesController : ControllerBase
     public async Task<IActionResult> EndQueue(
         CancellationToken cancellationToken)
     {
-        if (!int.TryParse(
-            User.FindFirstValue("sub"),
-            out int employeeId))
+        var userIdClaim = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!int.TryParse(userIdClaim, out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection =
@@ -1388,13 +1384,10 @@ public class EmployeeQueuesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!int.TryParse(
-            User.FindFirstValue("sub"),
-            out int employeeId))
+    User.FindFirstValue(ClaimTypes.NameIdentifier),
+    out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection =
@@ -1940,14 +1933,6 @@ public class EmployeeQueuesController : ControllerBase
             throw;
         }
     }
-
-
-
-
-
-    // A display update is secondary to the database operation. The database
-    // transaction has already committed, so a SignalR failure must not make
-    // the API report that the queue operation itself failed.
     private async Task TryBroadcastBranchDisplayAsync(int branchId)
     {
         try

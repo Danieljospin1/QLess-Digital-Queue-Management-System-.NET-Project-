@@ -1,0 +1,388 @@
+
+.queues-page {
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  color: #111827;
+}
+
+.queues-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 25px;
+}
+
+.queues-header h1 {
+  margin: 0 0 6px;
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.queues-header p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.queues-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.queues-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.queues-live-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #9ca3af;
+}
+
+.queues-live-status.connected {
+  color: #166534;
+}
+
+.queues-live-status.connected .queues-live-indicator {
+  background: #16a34a;
+}
+
+.queues-live-status.reconnecting {
+  color: #92400e;
+}
+
+.queues-live-status.reconnecting .queues-live-indicator {
+  background: #d97706;
+}
+
+.queues-live-status.disconnected {
+  color: #991b1b;
+}
+
+.queues-live-status.disconnected .queues-live-indicator {
+  background: #dc2626;
+}
+
+.queues-refresh-btn {
+  min-height: 40px;
+  padding: 9px 16px;
+  color: #fff;
+  background: #2563eb;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.queues-refresh-btn:hover {
+  background: #1d4ed8;
+}
+
+.queues-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.queues-alert {
+  padding: 12px 15px;
+  margin-bottom: 18px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.queues-alert.error {
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.queues-alert.warning {
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+
+.queues-filter-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 15px;
+  margin-bottom: 22px;
+}
+
+.queues-branch-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 240px;
+}
+
+.queues-branch-selector label {
+  color: #374151;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.queues-branch-selector select,
+.queues-search input {
+  min-height: 42px;
+  padding: 9px 12px;
+  color: #374151;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.queues-search {
+  flex: 1;
+}
+
+.queues-search input {
+  width: 100%;
+}
+
+.queues-branch-selector select:focus,
+.queues-search input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.queues-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 15px;
+  margin-bottom: 28px;
+}
+
+.queues-stat-card {
+  padding: 19px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.025);
+}
+
+.queues-stat-card span {
+  display: block;
+  margin-bottom: 12px;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+.queues-stat-card strong {
+  display: block;
+  color: #111827;
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.queues-stat-card small {
+  display: block;
+  margin-top: 7px;
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.queues-table-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 15px;
+  margin-bottom: 15px;
+}
+
+.queues-table-heading h2 {
+  margin: 0 0 5px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.queues-table-heading p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.queues-last-updated {
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.queues-table-container {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+.queues-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.queues-table th {
+  padding: 14px 15px;
+  color: #6b7280;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.queues-table td {
+  padding: 15px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+.queues-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.queues-table tbody tr:hover {
+  background: #fafafa;
+}
+
+.queues-table td strong,
+.queues-table td small {
+  display: block;
+}
+
+.queues-table td strong {
+  color: #111827;
+  font-weight: 600;
+}
+
+.queues-table td small {
+  margin-top: 4px;
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.queues-unassigned {
+  color: #9ca3af;
+  font-style: italic;
+}
+
+.queues-status {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.queues-status.open {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.queues-status.paused {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.queues-status.closed {
+  color: #374151;
+  background: #e5e7eb;
+}
+
+.queues-status.not_started {
+  color: #1e40af;
+  background: #dbeafe;
+}
+
+.queues-empty {
+  padding: 55px 20px;
+  color: #6b7280;
+  text-align: center;
+  font-size: 14px;
+}
+
+.queues-empty h3 {
+  margin: 0 0 8px;
+  color: #374151;
+  font-size: 16px;
+}
+
+.queues-empty p {
+  margin: 0;
+}
+
+.queues-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  margin-top: 15px;
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+@media (max-width: 1100px) {
+  .queues-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 750px) {
+  .queues-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .queues-header-actions {
+    flex-wrap: wrap;
+  }
+
+  .queues-filter-bar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .queues-branch-selector {
+    min-width: 100%;
+  }
+
+  .queues-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .queues-table-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .queues-footer {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 450px) {
+  .queues-stats {
+    gap: 10px;
+  }
+
+  .queues-stat-card {
+    padding: 14px;
+  }
+
+  .queues-stat-card strong {
+    font-size: 23px;
+  }
+}

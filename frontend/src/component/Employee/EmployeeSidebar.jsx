@@ -1,5 +1,13 @@
+
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import {
+  LayoutDashboard,
+  ListOrdered,
+  History,
+  UserRound,
+  LogOut,
+} from "lucide-react";
 import "./EmployeeSidebar.css";
 
 export default function EmployeeSidebar() {
@@ -11,7 +19,32 @@ export default function EmployeeSidebar() {
     navigate("/login", { replace: true });
   }
 
-  const employeeName = user?.fullName ?? user?.FullName ?? "Employee";
+  const employeeName =
+    user?.fullName ?? user?.FullName ?? "Employee";
+
+  const navigationItems = [
+    {
+      label: "Dashboard",
+      path: "/employee/dashboard",
+      icon: LayoutDashboard,
+      end: true,
+    },
+    {
+      label: "My Queue",
+      path: "/employee/queue",
+      icon: ListOrdered,
+    },
+    {
+      label: "Queue History",
+      path: "/employee/history",
+      icon: History,
+    },
+    {
+      label: "My Profile",
+      path: "/employee/profile",
+      icon: UserRound,
+    },
+  ];
 
   return (
     <aside className="employee-sidebar">
@@ -34,25 +67,20 @@ export default function EmployeeSidebar() {
       <div className="employee-nav-label">WORKSPACE</div>
 
       <nav className="employee-nav">
-        <NavLink to="/employee/dashboard">
-          <span className="employee-nav-icon">▦</span>
-          Dashboard
-        </NavLink>
+        {navigationItems.map((item) => {
+          const Icon = item.icon;
 
-        <NavLink to="/employee/queue">
-          <span className="employee-nav-icon">≡</span>
-          My Queue
-        </NavLink>
-
-        <NavLink to="/employee/history">
-          <span className="employee-nav-icon">◷</span>
-          Queue History
-        </NavLink>
-
-        <NavLink to="/employee/profile">
-          <span className="employee-nav-icon">○</span>
-          My Profile
-        </NavLink>
+          return (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.end}
+            >
+              <Icon size={19} strokeWidth={1.8} />
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
       </nav>
 
       <div className="employee-sidebar-bottom">
@@ -61,8 +89,8 @@ export default function EmployeeSidebar() {
           onClick={handleSignOut}
           className="employee-signout"
         >
-          <span>↪</span>
-          Sign out
+          <LogOut size={19} />
+          <span>Sign out</span>
         </button>
       </div>
     </aside>
