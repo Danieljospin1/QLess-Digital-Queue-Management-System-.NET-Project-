@@ -1,5 +1,6 @@
 
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
@@ -57,6 +58,7 @@ public class AuthController : ControllerBase
     {
         var fullName = request.FullName.Trim();
         var email = request.Email.Trim();
+
         var phoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber)
             ? null
             : request.PhoneNumber.Trim();
@@ -69,8 +71,7 @@ public class AuthController : ControllerBase
             });
         }
 
-        // The role and organization/branch values are server-controlled.
-        // Never accept these values from a public registration request.
+        // Role, organization and branch are controlled by the server.
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
 
         const string sql = """
@@ -213,9 +214,9 @@ public class AuthController : ControllerBase
             string passwordHash;
             string role;
             int? organizationId;
+            int? branchId;
             bool mfaEnabled;
             bool isActive;
-            int branchId;
 
             await using (var command = new SqlCommand(sql, connection))
             {
@@ -234,27 +235,40 @@ public class AuthController : ControllerBase
                     });
                 }
 
-                userId = reader.GetInt32(reader.GetOrdinal("UserId"));
-                fullName = reader.GetString(reader.GetOrdinal("FullName"));
-                email = reader.GetString(reader.GetOrdinal("Email"));
+                userId = reader.GetInt32(
+                    reader.GetOrdinal("UserId"));
+
+                fullName = reader.GetString(
+                    reader.GetOrdinal("FullName"));
+
+                email = reader.GetString(
+                    reader.GetOrdinal("Email"));
+
                 passwordHash = reader.GetString(
                     reader.GetOrdinal("PasswordHash"));
-                role = reader.GetString(reader.GetOrdinal("Role"));
+
+                role = reader.GetString(
+                    reader.GetOrdinal("Role"));
 
                 int organizationOrdinal =
                     reader.GetOrdinal("OrganizationId");
-                int branchId=reader.IsDBNull(branchId)
-                    ? null
-                    : reader.GetInt32(branchId);
 
                 organizationId = reader.IsDBNull(organizationOrdinal)
                     ? null
                     : reader.GetInt32(organizationOrdinal);
 
+                int branchOrdinal =
+                    reader.GetOrdinal("BranchId");
+
+                branchId = reader.IsDBNull(branchOrdinal)
+                    ? null
+                    : reader.GetInt32(branchOrdinal);
+
                 mfaEnabled = reader.GetBoolean(
                     reader.GetOrdinal("MfaEnabled"));
+
                 isActive = reader.GetBoolean(
-    reader.GetOrdinal("IsActive"));
+                    reader.GetOrdinal("IsActive"));
             }
 
             if (!BCrypt.Net.BCrypt.Verify(
@@ -266,7 +280,7 @@ public class AuthController : ControllerBase
                 });
             }
 
-            // Only the three supported roles can authenticate.
+            // Only supported roles can authenticate.
             if (role != "CUSTOMER" &&
                 role != "EMPLOYEE" &&
                 role != "ADMIN")
@@ -277,16 +291,17 @@ public class AuthController : ControllerBase
                 });
             }
 
-            // Deactivated accounts cannot authenticate.
             if (!isActive)
             {
                 return StatusCode(
                     StatusCodes.Status403Forbidden,
-                    new { message = "This account is inactive." });
+                    new
+                    {
+                        message = "This account is inactive."
+                    });
             }
 
-            // Employees without MFA must complete onboarding first.
-            // They do not receive a normal JWT at this stage.
+            // Employees without MFA must complete enrollment.
             if (role == "EMPLOYEE" && !mfaEnabled)
             {
                 var onboardingToken =
@@ -317,20 +332,18 @@ public class AuthController : ControllerBase
                 });
             }
 
-            // Administrators must already have completed MFA enrollment.
+            // Administrators must complete MFA enrollment first.
             if (role == "ADMIN" && !mfaEnabled)
             {
                 return StatusCode(
                     StatusCodes.Status403Forbidden,
                     new
                     {
-                        message =
-                            "MFA enrollment must be completed before login."
+                        message = "MFA enrollment must be completed before login."
                     });
             }
 
-            // Customers can sign in directly if their account
-            // does not have MFA enabled.
+            // Customers without MFA receive a JWT directly.
             if (role == "CUSTOMER" && !mfaEnabled)
             {
                 var jwt = _jwtTokenService.GenerateToken(
@@ -338,8 +351,8 @@ public class AuthController : ControllerBase
                     fullName,
                     email,
                     role,
-                    branchId,
-                    organizationId);
+                    organizationId,
+                    branchId);
 
                 return Ok(new
                 {
@@ -361,8 +374,7 @@ public class AuthController : ControllerBase
                 });
             }
 
-            // Admins, employees and customers with MFA enabled
-            // must complete the MFA challenge.
+            // Accounts with MFA must complete the authenticator challenge.
             var challengeToken = Convert.ToBase64String(
                 RandomNumberGenerator.GetBytes(32))
                 .TrimEnd('=')
@@ -468,7 +480,7 @@ public class AuthController : ControllerBase
                         u.Email,
                         u.OrganizationId,
                         u.Role,
-                    u.BranchId,
+                        u.BranchId,
                         u.TotpSecretEncrypted
                     FROM dbo.MfaLoginSessions s WITH (UPDLOCK, HOLDLOCK)
                     INNER JOIN dbo.Users u WITH (UPDLOCK, HOLDLOCK)
@@ -478,7 +490,7 @@ public class AuthController : ControllerBase
                       AND s.ExpiresAt > SYSUTCDATETIME()
                       AND s.AttemptCount < @MaxAttempts
                       AND u.MfaEnabled = 1
-                    AND u.IsActive = 1
+                      AND u.IsActive = 1
                       AND u.Role IN ('ADMIN', 'EMPLOYEE', 'CUSTOMER');
                     """;
 
@@ -489,6 +501,7 @@ public class AuthController : ControllerBase
                 string email;
                 string role;
                 int? organizationId;
+                int? branchId;
                 string encryptedTotpSecret;
 
                 await using (var command = new SqlCommand(
@@ -507,6 +520,7 @@ public class AuthController : ControllerBase
 
                     if (!await reader.ReadAsync(cancellationToken))
                     {
+                        // Dispose the reader before rolling back.
                         await reader.DisposeAsync();
 
                         await transaction.RollbackAsync(
@@ -543,6 +557,13 @@ public class AuthController : ControllerBase
                         ? null
                         : reader.GetInt32(organizationOrdinal);
 
+                    int branchOrdinal =
+                        reader.GetOrdinal("BranchId");
+
+                    branchId = reader.IsDBNull(branchOrdinal)
+                        ? null
+                        : reader.GetInt32(branchOrdinal);
+
                     int secretOrdinal =
                         reader.GetOrdinal("TotpSecretEncrypted");
 
@@ -559,8 +580,7 @@ public class AuthController : ControllerBase
                         });
                     }
 
-                    encryptedTotpSecret =
-                        reader.GetString(secretOrdinal);
+                    encryptedTotpSecret = reader.GetString(secretOrdinal);
                 }
 
                 var secretBase32 = _totpProtector.Unprotect(
@@ -620,6 +640,7 @@ public class AuthController : ControllerBase
                     });
                 }
 
+                // Consume the challenge so it cannot be reused.
                 const string consumeSql = """
                     UPDATE dbo.MfaLoginSessions
                     SET ConsumedAt = SYSUTCDATETIME()
@@ -654,7 +675,8 @@ public class AuthController : ControllerBase
                     fullName,
                     email,
                     role,
-                    organizationId);
+                    organizationId,
+                    branchId);
 
                 await transaction.CommitAsync(cancellationToken);
 
@@ -671,7 +693,8 @@ public class AuthController : ControllerBase
                         fullName,
                         email,
                         role,
-                        organizationId
+                        organizationId,
+                        branchId
                     }
                 });
             }
