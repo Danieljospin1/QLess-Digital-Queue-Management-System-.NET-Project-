@@ -94,11 +94,12 @@ builder.Services.AddCors(options =>
     options.AddPolicy("ReactFrontend", policy =>
     {
         policy
-            .WithOrigins("http://localhost:5173",
-            "https://qless-digital-queue-management-system.onrender.com/")
+            .WithOrigins(
+                "http://localhost:5173",
+                "https://qless-digital-queue-management-system.onrender.com"
+            )
             .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials();
+            .AllowAnyMethod();
     });
 });
 
