@@ -20,28 +20,30 @@ var builder = WebApplication.CreateBuilder(args);
 // 2. Load .env only outside automated testing
 // --------------------------------------------------
 
+// --------------------------------------------------
+// 2. Load .env only outside automated testing
+// --------------------------------------------------
+
 if (!builder.Environment.IsEnvironment("Testing"))
 {
-    // Search the current directory and its parents
-    // to find the root .env file.
-
     var directory = new DirectoryInfo(
-        Directory.GetCurrentDirectory());
+        builder.Environment.ContentRootPath);
 
-    while (directory != null &&
-           !File.Exists(Path.Combine(directory.FullName, ".env")))
+    while (directory != null)
     {
+        var envPath = Path.Combine(directory.FullName, ".env");
+
+        if (File.Exists(envPath))
+        {
+            Env.Load(envPath);
+            break;
+        }
+
         directory = directory.Parent;
     }
 
-    if (directory != null)
-    {
-        Env.Load(Path.Combine(directory.FullName, ".env"));
-
-        // Make loaded environment variables available
-        // through IConfiguration.
-        builder.Configuration.AddEnvironmentVariables();
-    }
+    // Always load environment variables into configuration.
+    builder.Configuration.AddEnvironmentVariables();
 }
 
 // --------------------------------------------------

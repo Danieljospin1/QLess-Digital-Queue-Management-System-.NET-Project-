@@ -1870,26 +1870,29 @@ public class EmployeeQueuesController : ControllerBase
                 catch (Exception notificationException)
                 {
                     _logger.LogError(
-                        notificationException,
-                        "Could not notify customer {CustomerId} that ticket {TicketId} was served.",
-                        currentCustomerId.Value,
-                        currentTicketId.Value);
+    notificationException,
+    "Could not notify customer {CustomerId} that ticket {TicketId} was served.",
+    completedCustomerId,
+    completedTicketId);
                 }
             }
 
             // 11. Notify the next customer that their ticket was called.
-            if (nextTicketId.HasValue)
+            if (nextTicketId is int calledTicketId &&
+    nextCustomerId is int calledCustomerId &&
+    nextQueuePosition is int calledQueuePosition &&
+    nextTicketNumber is not null)
             {
                 try
                 {
                     await _customerNotificationBroadcaster.SendTicketUpdatedAsync(
-                        nextCustomerId!.Value,
-                        nextTicketId.Value,
-                        nextTicketNumber!,
-                        "CALLED",
-                        nextQueuePosition!.Value,
-                        queueId.Value,
-                        CancellationToken.None);
+    calledCustomerId,
+    calledTicketId,
+    nextTicketNumber,
+    "CALLED",
+    calledQueuePosition,
+    queueId.Value,
+    CancellationToken.None);
                 }
                 catch (Exception notificationException)
                 {
