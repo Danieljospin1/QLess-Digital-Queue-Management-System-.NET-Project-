@@ -1,0 +1,147 @@
+.employee-sidebar {
+  width: 260px;
+  min-width: 260px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 25px 18px;
+  background: #ffffff;
+  border-right: 1px solid #e8edf5;
+}
+
+.employee-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 0 10px;
+  font-size: 23px;
+  font-weight: 800;
+  color: #14213d;
+}
+
+.employee-brand-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #2563eb;
+  border-radius: 10px;
+}
+
+.employee-sidebar-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 9px;
+  margin-top: 25px;
+  border-top: 1px solid #edf0f5;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.employee-avatar {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #eff6ff;
+  color: #2563eb;
+  border-radius: 50%;
+  font-weight: 800;
+}
+
+.employee-sidebar-profile div:last-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.employee-sidebar-profile strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.employee-sidebar-profile span {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.employee-nav-label {
+  margin: 30px 10px 12px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.employee-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.employee-nav a {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 12px;
+  color: #64748b;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: 0.2s;
+}
+
+.employee-nav a:hover {
+  color: #2563eb;
+  background: #f8faff;
+}
+
+.employee-nav a.active {
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.employee-nav-icon {
+  width: 20px;
+  text-align: center;
+  font-size: 18px;
+}
+
+.employee-sidebar-bottom {
+  margin-top: auto;
+  padding-top: 25px;
+  border-top: 1px solid #edf0f5;
+}
+
+.employee-signout {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 12px;
+  color: #dc2626;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.employee-signout:hover {
+  background: #fef2f2;
+}
+
+@media (max-width: 760px) {
+  .employee-sidebar {
+    width: 210px;
+    min-width: 210px;
+  }
+}

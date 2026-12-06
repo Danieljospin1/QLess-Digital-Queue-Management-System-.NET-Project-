@@ -16,6 +16,11 @@ import AdminRoute from "./routes/AdminRoute";
 import AdminLayout from "./layouts/AdminLayout";
 import AdminPage from "./pages/admin/AdminPage";
 
+import EmployeeRoute from "./routes/EmployeeRoute";
+import EmployeeLayout from "./layouts/EmployeeLayout";
+import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
+import EmployeeQueue from "./pages/employee/EmployeeQueue";
+import AdminDashboard from "./pages/admin/AdminDashboard";
 
 function AppRoutes() {
   const { user, employeeOnboarding } = useAuth();
@@ -54,15 +59,7 @@ function AppRoutes() {
               element={<Navigate to="/admin/dashboard" replace />}
             />
 
-            <Route
-              path="dashboard"
-              element={
-                <AdminPage
-                  title="Dashboard"
-                  description="Overview of your organization's queue operations."
-                />
-              }
-            />
+            <Route path="dashboard" element={<AdminDashboard />} />
 
             <Route
               path="organization"
@@ -141,6 +138,46 @@ function AppRoutes() {
                   title="Security"
                   description="Manage your account security and authentication."
                 />
+              }
+            />
+          </Route>
+        </Route>
+
+        {/* Protected employee area */}
+        <Route element={<EmployeeRoute />}>
+          <Route path="/employee" element={<EmployeeLayout />}>
+            <Route
+              index
+              element={<Navigate to="/employee/dashboard" replace />}
+            />
+
+            <Route
+              path="dashboard"
+              element={<EmployeeDashboard />}
+            />
+
+            <Route
+              path="queue"
+              element={<EmployeeQueue />}
+            />
+
+            <Route
+              path="history"
+              element={
+                <div>
+                  <h1>Queue History</h1>
+                  <p>Employee queue history will be implemented after its API endpoint is available.</p>
+                </div>
+              }
+            />
+
+            <Route
+              path="profile"
+              element={
+                <div>
+                  <h1>My Profile</h1>
+                  <p>Employee profile details will be implemented after we verify the profile API.</p>
+                </div>
               }
             />
           </Route>

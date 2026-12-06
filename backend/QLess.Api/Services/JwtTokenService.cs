@@ -17,11 +17,12 @@ public class JwtTokenService
     }
 
     public string GenerateToken(
-         int userId,
+    int userId,
     string fullName,
     string email,
     string role,
-    int? organizationId)
+    int? organizationId,
+    int? branchId)
     {
         var key = _configuration["Jwt:Key"]
             ?? throw new InvalidOperationException("JWT key is missing.");
@@ -44,9 +45,9 @@ public class JwtTokenService
 
         var claims = new List<Claim>
 {
-    new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
+    new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
     new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-    new Claim(ClaimTypes.Name, fullName),
+    new Claim("name", fullName),
     new Claim(ClaimTypes.Email, email),
     new Claim("role", role)
 };
@@ -56,6 +57,14 @@ public class JwtTokenService
             claims.Add(new Claim(
                 "organizationId",
                 organizationId.Value.ToString()
+            ));
+        }
+
+        if (branchId.HasValue)
+        {
+            claims.Add(new Claim(
+                "branchId",
+                branchId.Value.ToString()
             ));
         }
 
