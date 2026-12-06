@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import adminDashboardService from "../../services/admin/adminDashboardService";
 import "./AdminDashboard.css";
-
+import EmployeeServiceAssignments from "./EmployeeServiceAssignments";
 function MetricCard({ label, value, description, icon, accent }) {
   return (
     <article className="admin-metric-card">
@@ -332,6 +332,7 @@ function AdminDashboard() {
           </div>
         )}
       </section>
+       <EmployeeServiceAssignments />
     </div>
   );
 }

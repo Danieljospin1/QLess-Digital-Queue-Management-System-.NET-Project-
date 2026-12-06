@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Security.Claims;
 
 namespace QLess.Api.Controllers;
 
@@ -34,6 +35,7 @@ public class AdminEmployeeServicesController : ControllerBase
     public async Task<IActionResult> GetAllAssignments(
         CancellationToken cancellationToken)
     {
+        
         if (!TryGetAdminContext(out int organizationId, out _))
             return Forbid();
 
@@ -678,19 +680,21 @@ public class AdminEmployeeServicesController : ControllerBase
         }
     }
 
+
     private bool TryGetAdminContext(
-        out int organizationId,
-        out int adminUserId)
+    out int organizationId,
+    out int adminUserId)
     {
         organizationId = 0;
         adminUserId = 0;
 
         var organizationClaim = User.FindFirst("organizationId")?.Value;
-        var userIdClaim = User.FindFirst("sub")?.Value;
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         return int.TryParse(organizationClaim, out organizationId)
             && organizationId > 0
             && int.TryParse(userIdClaim, out adminUserId)
             && adminUserId > 0;
     }
+
 }
