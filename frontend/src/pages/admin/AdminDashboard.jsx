@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useState } from "react";
-import adminDashboardService from "../../services/adminDashboardService";
+import adminDashboardService from "../../services/admin/adminDashboardService";
 import "./AdminDashboard.css";
 
 function MetricCard({ label, value, description, icon, accent }) {
