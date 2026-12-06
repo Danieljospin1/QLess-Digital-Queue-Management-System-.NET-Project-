@@ -222,13 +222,13 @@ public class EmployeeQueuePauseResumeTests
             configuration["Jwt:Key"]!);
 
         var claims = new[]
-        {
-            new Claim("sub", scenario.EmployeeId.ToString()),
-            new Claim("role", "EMPLOYEE"),
-            new Claim(
-                "organizationId",
-                scenario.OrganizationId.ToString())
-        };
+{
+    new Claim("sub", scenario.EmployeeId.ToString()),
+    new Claim("role", "EMPLOYEE"),
+    new Claim(
+        "organizationId",
+        scenario.OrganizationId.ToString())
+};
 
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(key),

@@ -228,11 +228,17 @@ public class EmployeeQueueStartTests
             configuration["Jwt:Key"]!);
 
         var claims = new[]
-        {
-            new Claim("sub", employeeId.ToString()),
-            new Claim("role", "EMPLOYEE"),
-            new Claim("organizationId", organizationId.ToString())
-        };
+{
+    new Claim(
+        ClaimTypes.NameIdentifier,
+        employeeId.ToString()),
+
+    new Claim("role", "EMPLOYEE"),
+
+    new Claim(
+        "organizationId",
+        organizationId.ToString())
+};
 
         var credentials = new SigningCredentials(
             new SymmetricSecurityKey(key),
