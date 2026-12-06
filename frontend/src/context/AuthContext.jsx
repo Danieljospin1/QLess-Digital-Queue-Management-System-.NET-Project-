@@ -1,25 +1,77 @@
 
-import { createContext, useContext, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+} from "react";
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [accessToken, setAccessToken] = useState(null);
+const TOKEN_KEY = "qless_access_token";
+const USER_KEY = "qless_user";
 
-  // Temporary employee MFA onboarding state.
-  // This is NOT an access token and must not authorize normal API requests.
-  const [employeeOnboarding, setEmployeeOnboarding] = useState(null);
+function getStoredSession() {
+  try {
+    const accessToken = sessionStorage.getItem(TOKEN_KEY);
+    const storedUser = sessionStorage.getItem(USER_KEY);
+
+    if (!accessToken || !storedUser) {
+      return {
+        user: null,
+        accessToken: null,
+      };
+    }
+
+    return {
+      user: JSON.parse(storedUser),
+      accessToken,
+    };
+  } catch {
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+
+    return {
+      user: null,
+      accessToken: null,
+    };
+  }
+}
+
+const initialSession = getStoredSession();
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(initialSession.user);
+  const [accessToken, setAccessToken] = useState(
+    initialSession.accessToken
+  );
+
+  const [employeeOnboarding, setEmployeeOnboarding] =
+    useState(null);
 
   function signIn(authResponse) {
-    setUser(authResponse.user);
-    setAccessToken(authResponse.accessToken);
+    const newUser = authResponse.user;
+    const newToken = authResponse.accessToken;
 
-    // Clear any incomplete onboarding state after successful login.
+    if (!newUser || !newToken) {
+      throw new Error("Invalid authentication response.");
+    }
+
+    // Save this tab's authenticated session.
+    sessionStorage.setItem(TOKEN_KEY, newToken);
+    sessionStorage.setItem(USER_KEY, JSON.stringify(newUser));
+
+    setUser(newUser);
+    setAccessToken(newToken);
+
     setEmployeeOnboarding(null);
   }
 
   function beginEmployeeOnboarding(response) {
+    // An incomplete onboarding session must not retain
+    // an earlier authenticated session in this tab.
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+
     setUser(null);
     setAccessToken(null);
 
@@ -34,6 +86,9 @@ export function AuthProvider({ children }) {
   }
 
   function signOut() {
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
+
     setUser(null);
     setAccessToken(null);
     setEmployeeOnboarding(null);
@@ -60,7 +115,9 @@ export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error("useAuth must be used inside AuthProvider");
+    throw new Error(
+      "useAuth must be used inside AuthProvider"
+    );
   }
 
   return context;
