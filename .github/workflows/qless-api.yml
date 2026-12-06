@@ -1,0 +1,59 @@
+
+name: QLess API CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - '.github/workflows/qless-api.yml'
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - '.github/workflows/qless-api.yml'
+
+  workflow_dispatch:
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  API_PROJECT: 'backend/QLess.Api/QLess.Api.csproj'
+  TEST_PROJECT: 'backend/QLess.Api.Tests/QLess.Api.Tests.csproj'
+  AZURE_WEBAPP_NAME: 'qless-api'
+
+jobs:
+  build-test-deploy:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.API_PROJECT }}
+
+      - name: Build API
+        run: dotnet build ${{ env.API_PROJECT }} --configuration Release --no-restore
+
+      - name: Run automated tests
+        run: dotnet test ${{ env.TEST_PROJECT }} --configuration Release
+
+      - name: Publish API
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: dotnet publish ${{ env.API_PROJECT }} --configuration Release --output ./publish
+
+      - name: Deploy to Azure App Service
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ./publish
