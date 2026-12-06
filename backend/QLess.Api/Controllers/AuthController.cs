@@ -215,6 +215,7 @@ public class AuthController : ControllerBase
             int? organizationId;
             bool mfaEnabled;
             bool isActive;
+            int branchId;
 
             await using (var command = new SqlCommand(sql, connection))
             {
@@ -242,6 +243,9 @@ public class AuthController : ControllerBase
 
                 int organizationOrdinal =
                     reader.GetOrdinal("OrganizationId");
+                int branchId=reader.IsDBNull(branchId)
+                    ? null
+                    : reader.GetInt32(branchId);
 
                 organizationId = reader.IsDBNull(organizationOrdinal)
                     ? null
@@ -300,13 +304,14 @@ public class AuthController : ControllerBase
                     requiresEnrollment = true,
                     enrollmentType = "EMPLOYEE_MFA",
                     onboardingToken,
-                    expiresInSeconds = 600,
+                    expiresInSeconds = 6000,
                     user = new
                     {
                         userId,
                         fullName,
                         email,
                         role,
+                        branchId,
                         organizationId
                     }
                 });
@@ -333,6 +338,7 @@ public class AuthController : ControllerBase
                     fullName,
                     email,
                     role,
+                    branchId,
                     organizationId);
 
                 return Ok(new
@@ -349,6 +355,7 @@ public class AuthController : ControllerBase
                         fullName,
                         email,
                         role,
+                        branchId,
                         organizationId
                     }
                 });
