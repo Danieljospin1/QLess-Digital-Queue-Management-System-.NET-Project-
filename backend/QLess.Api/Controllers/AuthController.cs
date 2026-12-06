@@ -201,7 +201,8 @@ public class AuthController : ControllerBase
                     Role,
                     OrganizationId,
                     MfaEnabled,
-                    IsActive
+                    IsActive,
+                    BranchId
                 FROM dbo.Users
                 WHERE Email = @Email;
                 """;
@@ -460,6 +461,7 @@ public class AuthController : ControllerBase
                         u.Email,
                         u.OrganizationId,
                         u.Role,
+                    u.BranchId,
                         u.TotpSecretEncrypted
                     FROM dbo.MfaLoginSessions s WITH (UPDLOCK, HOLDLOCK)
                     INNER JOIN dbo.Users u WITH (UPDLOCK, HOLDLOCK)
