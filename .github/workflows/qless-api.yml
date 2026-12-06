@@ -45,33 +45,63 @@ jobs:
       - name: Build API
         run: dotnet build ${{ env.API_PROJECT }} --configuration Release --no-restore
 
-      # Initialize an isolated SQL Server LocalDB database.
+      # Initialize SQL Server LocalDB
       - name: Start SQL Server LocalDB
         shell: pwsh
         run: |
           sqllocaldb start MSSQLLocalDB
           sqllocaldb info MSSQLLocalDB
 
+      # Create isolated test database
       - name: Create test database
         shell: pwsh
         run: |
           sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -Q "IF DB_ID(N'${{ env.TEST_DATABASE }}') IS NULL CREATE DATABASE [${{ env.TEST_DATABASE }}];"
 
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to create test database."
+          }
+
+      # Verify SQL script exists in the checked-out repository
+      - name: Verify database script
+        shell: pwsh
+        run: |
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "${{ env.DATABASE_SCRIPT }}"
+
+          Write-Host "Repository directory: $env:GITHUB_WORKSPACE"
+          Write-Host "SQL script path: $scriptPath"
+
+          if (!(Test-Path $scriptPath -PathType Leaf)) {
+              Write-Host "Database folder contents:"
+              Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE "backend/database") -Force -ErrorAction SilentlyContinue
+              throw "Database script not found: $scriptPath"
+          }
+
+      # Apply database schema
       - name: Apply database schema
         shell: pwsh
         run: |
-          sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -d "${{ env.TEST_DATABASE }}" -i "${{ env.DATABASE_SCRIPT }}"
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "${{ env.DATABASE_SCRIPT }}"
 
+          sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -d "${{ env.TEST_DATABASE }}" -i "$scriptPath"
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Database schema initialization failed."
+          }
+
+      # Execute automated tests
       - name: Run automated tests
         env:
           ASPNETCORE_ENVIRONMENT: Testing
           DOTNET_ENVIRONMENT: Testing
         run: dotnet test ${{ env.TEST_PROJECT }} --configuration Release --no-restore
 
+      # Publish only after successful tests
       - name: Publish API
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: dotnet publish ${{ env.API_PROJECT }} --configuration Release --output ./publish
 
+      # Deploy to Azure App Service
       - name: Deploy to Azure App Service
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: azure/webapps-deploy@v3
