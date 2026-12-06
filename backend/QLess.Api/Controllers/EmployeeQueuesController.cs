@@ -10,7 +10,7 @@ using System.Data;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Security.Claims;
+
 
 namespace QLess.Api.Controllers;
 
@@ -1384,13 +1384,10 @@ public class EmployeeQueuesController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!int.TryParse(
-            User.FindFirstValue("sub"),
-            out int employeeId))
+    User.FindFirstValue(ClaimTypes.NameIdentifier),
+    out int employeeId))
         {
-            return Unauthorized(new
-            {
-                message = "Invalid employee identity."
-            });
+            return Forbid();
         }
 
         await using var connection =
@@ -1936,14 +1933,6 @@ public class EmployeeQueuesController : ControllerBase
             throw;
         }
     }
-
-
-
-
-
-    // A display update is secondary to the database operation. The database
-    // transaction has already committed, so a SignalR failure must not make
-    // the API report that the queue operation itself failed.
     private async Task TryBroadcastBranchDisplayAsync(int branchId)
     {
         try
