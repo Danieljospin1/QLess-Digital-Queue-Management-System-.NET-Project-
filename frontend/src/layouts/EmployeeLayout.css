@@ -1,0 +1,37 @@
+.employee-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f8fafc;
+}
+
+.employee-main {
+  flex: 1;
+  min-width: 0;
+  padding: 32px;
+  overflow-x: auto;
+}
+
+@media (max-width: 760px) {
+  .employee-layout {
+    flex-direction: column;
+  }
+
+  .employee-sidebar {
+    width: 100%;
+    min-width: 0;
+    min-height: auto;
+  }
+
+  .employee-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .employee-sidebar-bottom {
+    margin-top: 15px;
+  }
+
+  .employee-main {
+    padding: 20px 16px;
+  }
+}
