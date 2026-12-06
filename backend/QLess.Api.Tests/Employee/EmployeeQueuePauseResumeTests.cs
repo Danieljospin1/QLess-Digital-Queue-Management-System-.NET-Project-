@@ -223,8 +223,12 @@ public class EmployeeQueuePauseResumeTests
 
         var claims = new[]
 {
-    new Claim("sub", scenario.EmployeeId.ToString()),
+    new Claim(
+        ClaimTypes.NameIdentifier,
+        scenario.EmployeeId.ToString()),
+
     new Claim("role", "EMPLOYEE"),
+
     new Claim(
         "organizationId",
         scenario.OrganizationId.ToString())
