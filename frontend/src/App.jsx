@@ -33,6 +33,7 @@ import CustomerLayout from "./layouts/CustomerLayout";
 import CustomerDashboard from "./pages/customer/CustomerDashboard";
 import FindService from "./pages/customer/FindService";
 import QueueInformation from "./pages/customer/QueueInformation";
+import CustomerHistory from "./pages/customer/CustomerHistory";
 
 function AppRoutes() {
   const { user, employeeOnboarding } = useAuth();
@@ -172,6 +173,7 @@ function AppRoutes() {
               path="queue-info"
               element={<QueueInformation />}
             />
+            <Route path="history" element={<CustomerHistory />} />
           </Route>
         </Route>
 
