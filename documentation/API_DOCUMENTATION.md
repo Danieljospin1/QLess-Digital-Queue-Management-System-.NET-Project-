@@ -870,6 +870,36 @@ Queue operations validate the current queue state. For example, a queue cannot b
 
 The `next` operation uses a database transaction and locking to avoid assigning the same waiting ticket to concurrent requests.
 
+#### Employee profile
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/employee/profile` | `EMPLOYEE` | Returns the employee's identity, MFA status, organization, branch, assigned counter and assigned services. |
+| `PUT` | `/api/employee/profile` | `EMPLOYEE` | Updates the employee's own full name and phone number. |
+| `PATCH` | `/api/employee/profile/password` | `EMPLOYEE` | Changes the employee's password after verifying the current password. |
+
+The employee and organization IDs are taken from the JWT. Email, branch, role, status and counter assignment are managed by the administrator and cannot be changed through these endpoints.
+
+Update profile request (`UpdateEmployeeProfileRequest`):
+
+```json
+{
+  "fullName": "Sample Employee",
+  "phoneNumber": "+250700000004"
+}
+```
+
+Change password request (`ChangeEmployeePasswordRequest`):
+
+```json
+{
+  "currentPassword": "Current-Password-123",
+  "newPassword": "New-Strong-Password-456"
+}
+```
+
+The new password must be 12–100 characters and differ from the current password. An incorrect current password returns `400 Bad Request`. A successful change also clears the account's `MustChangePassword` flag. The JWT already issued remains valid until it expires; a profile name change appears in the token after the next sign-in.
+
 ---
 
 ## 12. SignalR real-time updates
@@ -1073,6 +1103,7 @@ Read the response message and current queue state. Queue transitions are state-d
 | Administrator endpoints | `backend/QLess.Api/Controllers/Admin*.cs` |
 | Employee dashboard | `backend/QLess.Api/Controllers/EmployeeDashboardController.cs` |
 | Employee queue operations | `backend/QLess.Api/Controllers/EmployeeQueuesController.cs` |
+| Employee profile | `backend/QLess.Api/Controllers/EmployeeProfileController.cs` |
 | JWT creation | `backend/QLess.Api/Services/JwtTokenService.cs` |
 | MFA enrollment token/session logic | `backend/QLess.Api/Services/MfaEnrollmentTokenService.cs` |
 | Request/response contracts | `backend/QLess.Api/DTOs/` |

@@ -25,6 +25,7 @@ import EmployeeRoute from "./routes/EmployeeRoute";
 import EmployeeLayout from "./layouts/EmployeeLayout";
 import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
 import EmployeeQueue from "./pages/employee/EmployeeQueue";
+import EmployeeProfile from "./pages/employee/EmployeeProfile";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 
 
@@ -145,15 +146,7 @@ function AppRoutes() {
               }
             />
 
-            <Route
-              path="profile"
-              element={
-                <div>
-                  <h1>My Profile</h1>
-                  <p>Employee profile details will be implemented after we verify the profile API.</p>
-                </div>
-              }
-            />
+            <Route path="profile" element={<EmployeeProfile />} />
           </Route>
         </Route>
 

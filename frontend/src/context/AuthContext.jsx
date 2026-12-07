@@ -85,6 +85,19 @@ export function AuthProvider({ children }) {
     setEmployeeOnboarding(null);
   }
 
+  // Merge display fields (such as an edited name) into the
+  // stored user. The JWT itself is unchanged.
+  function updateUser(changes) {
+    setUser((currentUser) => {
+      if (!currentUser) return currentUser;
+
+      const updatedUser = { ...currentUser, ...changes };
+      sessionStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+
+      return updatedUser;
+    });
+  }
+
   function signOut() {
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
@@ -102,6 +115,7 @@ export function AuthProvider({ children }) {
         employeeOnboarding,
         signIn,
         signOut,
+        updateUser,
         beginEmployeeOnboarding,
         clearEmployeeOnboarding,
       }}
