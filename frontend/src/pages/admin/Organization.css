@@ -1,0 +1,236 @@
+.admin-organization {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 4px 0 30px;
+  color: #111827;
+}
+
+.admin-organization-header {
+  margin-bottom: 28px;
+}
+
+.admin-organization-eyebrow {
+  margin: 0 0 8px;
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+
+.admin-organization-header h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.7px;
+}
+
+.admin-organization-subtitle {
+  margin: 8px 0 0;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.admin-organization-panel {
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(17, 24, 39, 0.025);
+}
+
+.admin-organization-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 22px 24px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.admin-organization-panel-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.admin-organization-panel-header p {
+  margin: 5px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.admin-organization-id {
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.admin-organization-alert {
+  margin: 20px 24px 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.admin-organization-alert.error {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.admin-organization-alert.success {
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.admin-organization-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding: 24px;
+}
+
+.admin-organization-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #374151;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-organization-form-grid input,
+.admin-organization-form-grid textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  padding: 10px 12px;
+  background: #fff;
+  color: #111827;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.admin-organization-form-grid textarea {
+  resize: vertical;
+}
+
+.admin-organization-form-grid input:focus,
+.admin-organization-form-grid textarea:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.admin-organization-full-width {
+  grid-column: 1 / -1;
+}
+
+.admin-organization-hint {
+  color: #9ca3af;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.admin-organization-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  border-top: 1px solid #e5e7eb;
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.admin-organization-button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid #2563eb;
+  border-radius: 8px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.admin-organization-button:hover {
+  background: #1d4ed8;
+}
+
+.admin-organization-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.admin-organization-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  gap: 10px;
+  color: #6b7280;
+  text-align: center;
+}
+
+.admin-organization-state h2,
+.admin-organization-state p {
+  margin: 0;
+}
+
+.admin-organization-state h2 {
+  color: #111827;
+  font-size: 18px;
+}
+
+.admin-organization-spinner {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #dbeafe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: admin-organization-spin 0.8s linear infinite;
+}
+
+.admin-organization-error-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+@keyframes admin-organization-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 650px) {
+  .admin-organization-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-organization-full-width {
+    grid-column: auto;
+  }
+
+  .admin-organization-panel-header,
+  .admin-organization-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-organization-button {
+    width: 100%;
+  }
+}
