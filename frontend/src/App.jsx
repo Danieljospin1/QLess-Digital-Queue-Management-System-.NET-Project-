@@ -15,6 +15,7 @@ import MfaEnrollment from "./pages/auth/MfaEnrollment";
 import AdminRoute from "./routes/AdminRoute";
 import AdminLayout from "./layouts/AdminLayout";
 import AdminPage from "./pages/admin/AdminPage";
+import Organization from "./pages/admin/Organization";
 import Branches from "./pages/admin/Branches";
 import Services from "./pages/admin/Services";
 import Employees from "./pages/admin/Employees";
@@ -84,12 +85,7 @@ function AppRoutes() {
 
             <Route
               path="organization"
-              element={
-                <AdminPage
-                  title="Organization"
-                  description="Manage your organization information."
-                />
-              }
+              element={<Organization />}
             />
 
             <Route path="branches" element={<Branches />} />
