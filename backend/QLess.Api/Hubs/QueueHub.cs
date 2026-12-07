@@ -2,7 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using QLess.Api.Services;
-
+using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,25 +22,41 @@ public class QueueHub : Hub
         _logger = logger;
     }
 
-    // Automatically subscribe authenticated customers to their own
+    // Automatically subscribe authenticated customers to their
     // private notification group.
     public override async Task OnConnectedAsync()
     {
         var user = Context.User;
 
         if (user?.Identity?.IsAuthenticated == true &&
-            user.IsInRole("CUSTOMER") &&
-            int.TryParse(user.FindFirst("sub")?.Value, out int customerId) &&
-            customerId > 0)
+            user.IsInRole("CUSTOMER"))
         {
-            await Groups.AddToGroupAsync(
-                Context.ConnectionId,
-                GetCustomerGroupName(customerId),
-                Context.ConnectionAborted);
+            // Support the claim formats used by the current JWT setup.
+            var userId =
+                user.FindFirst("nameid")?.Value
+                ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? user.FindFirst("sub")?.Value;
 
-            _logger.LogInformation(
-                "Customer {CustomerId} connected to private SignalR notifications.",
-                customerId);
+            if (int.TryParse(userId, out int customerId) &&
+                customerId > 0)
+            {
+                var groupName = GetCustomerGroupName(customerId);
+
+                await Groups.AddToGroupAsync(
+                    Context.ConnectionId,
+                    groupName,
+                    Context.ConnectionAborted);
+
+                _logger.LogInformation(
+                    "Customer {CustomerId} connected to private SignalR notifications.",
+                    customerId);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "Authenticated customer connected to SignalR, but no valid user ID claim was found. Connection: {ConnectionId}",
+                    Context.ConnectionId);
+            }
         }
 
         await base.OnConnectedAsync();

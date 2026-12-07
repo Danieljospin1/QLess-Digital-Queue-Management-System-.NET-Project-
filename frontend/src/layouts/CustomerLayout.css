@@ -1,0 +1,39 @@
+
+.customer-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f8fafc;
+}
+
+.customer-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 100vh;
+  padding: 32px;
+  overflow-x: auto;
+}
+
+@media (max-width: 760px) {
+  .customer-layout {
+    flex-direction: column;
+  }
+
+  .customer-sidebar {
+    width: 100%;
+    min-width: 0;
+    min-height: auto;
+  }
+
+  .customer-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .customer-sidebar-bottom {
+    margin-top: 15px;
+  }
+
+  .customer-main {
+    padding: 20px 16px;
+  }
+}

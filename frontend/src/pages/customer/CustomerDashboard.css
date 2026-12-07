@@ -1,0 +1,529 @@
+
+.customer-dashboard {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  color: #14213d;
+}
+
+.customer-dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+.customer-dashboard-eyebrow {
+  color: #2563eb;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.customer-dashboard-header h1 {
+  margin: 9px 0 7px;
+  font-size: 28px;
+  font-weight: 800;
+  color: #14213d;
+}
+
+.customer-dashboard-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.customer-find-service-button,
+.customer-empty-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 17px;
+  background: #2563eb;
+  color: white;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 650;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+
+.customer-find-service-button:hover,
+.customer-empty-button:hover {
+  background: #1d4ed8;
+}
+
+.customer-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 35px;
+}
+
+.customer-overview-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 21px;
+  background: white;
+  border: 1px solid #e8edf5;
+  border-radius: 11px;
+}
+
+.customer-overview-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+
+.customer-overview-icon.blue {
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.customer-overview-icon.amber {
+  color: #d97706;
+  background: #fffbeb;
+}
+
+.customer-overview-icon.green {
+  color: #059669;
+  background: #ecfdf5;
+}
+
+.customer-overview-card div:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.customer-overview-card span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.customer-overview-card strong {
+  color: #14213d;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.customer-active-section {
+  margin-bottom: 30px;
+}
+
+.customer-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.customer-section-header h2 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.customer-section-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.customer-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.customer-refresh-button:hover:not(:disabled) {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.customer-refresh-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.refresh-spinning {
+  animation: customer-spin 1s linear infinite;
+}
+
+@keyframes customer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.customer-ticket-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.customer-ticket-card {
+  padding: 21px;
+  background: white;
+  border: 1px solid #e8edf5;
+  border-radius: 11px;
+}
+
+.customer-ticket-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.customer-ticket-label {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.customer-ticket-top h3 {
+  margin: 6px 0 0;
+  color: #14213d;
+  font-size: 27px;
+  font-weight: 800;
+}
+
+.customer-ticket-status {
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.status-waiting {
+  color: #b45309;
+  background: #fffbeb;
+}
+
+.status-called {
+  color: #047857;
+  background: #ecfdf5;
+}
+
+.customer-ticket-service {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 19px;
+}
+
+.customer-ticket-service strong {
+  font-size: 14px;
+  color: #1e293b;
+}
+
+.customer-ticket-service span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.customer-ticket-divider {
+  height: 1px;
+  background: #edf0f5;
+  margin: 18px 0;
+}
+
+.customer-ticket-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.customer-ticket-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #2563eb;
+}
+
+.customer-ticket-stat div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.customer-ticket-stat strong {
+  color: #14213d;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.customer-ticket-stat span {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.customer-called-message {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  background: #ecfdf5;
+  border-radius: 8px;
+}
+
+.customer-called-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #059669;
+  background: white;
+  border-radius: 8px;
+}
+
+.customer-called-message strong {
+  color: #047857;
+  font-size: 13px;
+}
+
+.customer-called-message p {
+  margin: 5px 0 0;
+  color: #475569;
+  font-size: 12px;
+}
+
+.customer-ticket-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #edf0f5;
+}
+
+.customer-ticket-footer > span {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.customer-ticket-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #2563eb;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.customer-ticket-footer a:hover {
+  text-decoration: underline;
+}
+
+.customer-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 48px 20px;
+  background: white;
+  border: 1px dashed #cbd5e1;
+  border-radius: 11px;
+  text-align: center;
+}
+
+.customer-empty-icon {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  background: #eff6ff;
+  color: #2563eb;
+  border-radius: 50%;
+  margin-bottom: 17px;
+}
+
+.customer-empty-state h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.customer-empty-state p {
+  max-width: 430px;
+  margin: 0 0 20px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.customer-dashboard-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  background: white;
+  border: 1px solid #e8edf5;
+  border-radius: 11px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.customer-loader {
+  width: 27px;
+  height: 27px;
+  border: 3px solid #dbeafe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: customer-spin 0.8s linear infinite;
+}
+
+.customer-dashboard-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.customer-dashboard-error button {
+  padding: 8px 13px;
+  color: white;
+  background: #dc2626;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.customer-history-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 19px 21px;
+  background: white;
+  border: 1px solid #e8edf5;
+  border-radius: 11px;
+}
+
+.customer-history-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #2563eb;
+  background: #eff6ff;
+  border-radius: 9px;
+}
+
+.customer-history-banner div:nth-child(2) {
+  flex: 1;
+}
+
+.customer-history-banner h3 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+
+.customer-history-banner p {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.customer-history-banner a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #2563eb;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .customer-ticket-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .customer-dashboard-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .customer-dashboard-header h1 {
+    font-size: 24px;
+  }
+
+  .customer-overview {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .customer-overview-card {
+    padding: 15px;
+  }
+
+  .customer-section-header {
+    align-items: flex-start;
+  }
+
+  .customer-ticket-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .customer-history-banner {
+    flex-wrap: wrap;
+  }
+
+  .customer-history-banner div:nth-child(2) {
+    min-width: 150px;
+  }
+
+  .customer-history-banner a {
+    margin-left: 56px;
+  }
+}
+
+@media (max-width: 420px) {
+  .customer-ticket-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .customer-ticket-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .customer-dashboard-error {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
