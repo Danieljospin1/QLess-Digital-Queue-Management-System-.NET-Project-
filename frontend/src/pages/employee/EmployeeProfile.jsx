@@ -397,9 +397,6 @@ export default function EmployeeProfile() {
           <div className={`employee-profile-mfa ${profile.mfaEnabled ? "enabled" : "disabled"}`}>
             {profile.mfaEnabled ? <ShieldCheck size={22} /> : <ShieldAlert size={22} />}
             <div>
-              <strong>
-                Authenticator app {profile.mfaEnabled ? "enabled" : "not enabled"}
-              </strong>
               <small>
                 {profile.mfaEnabled
                   ? `Two-step verification active since ${formatDate(profile.mfaEnabledAt)}.`
