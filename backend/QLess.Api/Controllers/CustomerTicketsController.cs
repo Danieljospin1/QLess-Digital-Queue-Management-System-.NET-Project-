@@ -10,7 +10,7 @@ using System.Data;
 using System.Threading;
 using System.Threading.Tasks;
 using QLess.Api.Services;
-
+using System.Security.Claims;
 
 namespace QLess.Api.Controllers;
 
@@ -36,13 +36,17 @@ public class CustomerTicketsController : ControllerBase
         _logger = logger;
     }
 
+
     private bool TryGetCustomerId(out int customerId)
     {
-        return int.TryParse(
-            User.FindFirst("sub")?.Value,
-            out customerId)
+        var userId =
+            User.FindFirstValue("nameid")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        return int.TryParse(userId, out customerId)
             && customerId > 0;
     }
+
 
     // POST: api/customer/tickets/join
     [HttpPost("join")]

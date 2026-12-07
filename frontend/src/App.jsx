@@ -27,6 +27,13 @@ import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
 import EmployeeQueue from "./pages/employee/EmployeeQueue";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 
+
+import CustomerRoute from "./routes/CustomerRoute";
+import CustomerLayout from "./layouts/CustomerLayout";
+import CustomerDashboard from "./pages/customer/CustomerDashboard";
+import FindService from "./pages/customer/FindService";
+import QueueInformation from "./pages/customer/QueueInformation";
+
 function AppRoutes() {
   const { user, employeeOnboarding } = useAuth();
 
@@ -144,6 +151,26 @@ function AppRoutes() {
                   <p>Employee profile details will be implemented after we verify the profile API.</p>
                 </div>
               }
+            />
+          </Route>
+        </Route>
+
+        {/* Protected customer area */}
+        <Route element={<CustomerRoute />}>
+          <Route path="/customer" element={<CustomerLayout />}>
+            <Route
+              index
+              element={<Navigate to="/customer/dashboard" replace />}
+            />
+
+            <Route
+              path="dashboard"
+              element={<CustomerDashboard />}
+            />
+            <Route path="find-service" element={<FindService />} />
+            <Route
+              path="queue-info"
+              element={<QueueInformation />}
             />
           </Route>
         </Route>

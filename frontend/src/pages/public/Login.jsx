@@ -281,7 +281,7 @@ function getDestination(role) {
       return "/employee";
 
     case "CUSTOMER":
-      return "/client";
+      return "/customer";
 
     default:
       return "/";
