@@ -36,6 +36,8 @@ import QueueInformation from "./pages/customer/QueueInformation";
 import CustomerHistory from "./pages/customer/CustomerHistory";
 import CustomerActiveTicket from "./pages/customer/CustomerActiveTicket";
 
+import BranchQueueDisplay from "./pages/public/BranchQueueDisplay";
+
 function AppRoutes() {
   const { user, employeeOnboarding } = useAuth();
 
@@ -54,6 +56,10 @@ function AppRoutes() {
         <Route path="/register/customer" element={<RegisterCustomer />} />
         <Route path="/register/mfa" element={<MfaEnrollment />} />
         <Route path="/login" element={<Login />} />
+        <Route
+  path="/display/:branchId"
+  element={<BranchQueueDisplay />}
+/>
 
         {/* Employee onboarding */}
         <Route

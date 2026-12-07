@@ -1,5 +1,7 @@
 
 import { Link } from "react-router-dom";
+import PublicDisplayModal from "../../component/PublicDisplayModal";
+import "./Home.css";
 
 export default function Home() {
   return (
@@ -106,6 +108,26 @@ export default function Home() {
           </article>
         </div>
       </section>
+
+      <footer className="home-footer">
+        <div className="home-footer-content">
+          <div className="home-footer-brand">
+            <h3>QLess</h3>
+            <p>Smarter queue management. Better service experiences.</p>
+          </div>
+
+          <div className="home-footer-links">
+            <Link to="/organizations">Explore organizations</Link>
+            <Link to="/register">Register organization</Link>
+            <PublicDisplayModal />
+          </div>
+        </div>
+
+        <div className="home-footer-bottom">
+          <span>© {new Date().getFullYear()} QLess. All rights reserved.</span>
+          <span>Simple. Digital. Convenient.</span>
+        </div>
+      </footer>
     </main>
   );
 }
